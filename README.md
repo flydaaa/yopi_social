@@ -156,7 +156,6 @@ src/
 
 ## known issues
 
-- **`www.yopi.social` shows a certificate warning.** dns points `www` at github pages, but the pages certificate covers only `yopi.social`. fix: repo → settings → pages → add `www.yopi.social` as a second custom domain (needs admin rights).
 - **no license yet.** add one before the repo gets wider use.
 - **no linter, formatter or tests yet.** when you want them:
 

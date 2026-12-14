@@ -1,0 +1,20 @@
+name = "yopi"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+workers_dev = true
+preview_urls = false
+
+# set the bot token as a secret, never in this file:
+# npx wrangler secret put DISCORD_BOT_TOKEN --config worker/wrangler.toml
+
+[vars]
+DISCORD_GUILD_ID = "1512127759579746314"
+DISCORD_INVITE_CODE = "yopi"
+# the four people shown on /team. any of these filters can match.
+# add TEAM_USER_IDS once you have the ids, so a username change does not hide someone.
+TEAM_HANDLES = "manhwamc,.emogodism,dariushectorgorun,uraddicted."
+# optional, comma separated discord user ids (better than handles)
+# TEAM_USER_IDS = ""
+# optional, comma separated role ids that count as team
+# TEAM_ROLE_IDS = ""
+ALLOWED_ORIGINS = "https://yopi.social,https://www.yopi.social,http://127.0.0.1:5173,http://localhost:5173"

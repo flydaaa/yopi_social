@@ -1,0 +1,440 @@
+/**
+ * yopi live api
+ *
+ * GET /live
+ *   online / total / offline member counts, plus the team profiles when the
+ *   DISCORD_BOT_TOKEN secret and a team filter are configured.
+ *
+ * the counts use the public discord invite, so they work without a secret.
+ * the team list uses the bot token and only returns the members that match
+ * TEAM_USER_IDS, TEAM_HANDLES or TEAM_ROLE_IDS.
+ */
+
+interface Env {
+  DISCORD_BOT_TOKEN?: string;
+  DISCORD_GUILD_ID: string;
+  DISCORD_INVITE_CODE: string;
+  TEAM_USER_IDS?: string;
+  TEAM_HANDLES?: string;
+  TEAM_ROLE_IDS?: string;
+  ALLOWED_ORIGINS?: string;
+}
+
+type TeamStatus = 'ok' | 'not_configured' | 'missing_token' | 'discord_error';
+
+interface DiscordUser {
+  id: string;
+  username: string;
+  global_name?: string | null;
+  avatar?: string | null;
+}
+
+interface DiscordMember {
+  user?: DiscordUser;
+  nick?: string | null;
+  avatar?: string | null;
+  roles?: string[];
+}
+
+interface DiscordInvite {
+  approximate_member_count?: number;
+  approximate_presence_count?: number;
+  profile?: {
+    member_count?: number;
+    online_count?: number;
+  };
+}
+
+interface TeamMember {
+  id: string;
+  displayName: string;
+  username: string;
+  avatarUrl: string;
+}
+
+interface LivePayload {
+  ok: true;
+  online: number;
+  total: number;
+  offline: number;
+  countsStale: boolean;
+  countsUpdatedAt: string;
+  team: TeamMember[] | null;
+  teamStatus: TeamStatus;
+}
+
+const CACHE_BASE = 'https://yopi.social/__cache';
+const COUNTS_CACHE_KEY = `${CACHE_BASE}/counts/v3`;
+const COUNTS_STALE_KEY = `${CACHE_BASE}/counts-stale/v1`;
+const TEAM_CACHE_KEY = `${CACHE_BASE}/team/v1`;
+const TEAM_STALE_KEY = `${CACHE_BASE}/team-stale/v1`;
+const TEAM_ERROR_KEY = `${CACHE_BASE}/team-error/v1`;
+const USER_AGENT = 'yopi-site (https://yopi.social, 1.0)';
+
+function list(value: string | undefined): string[] {
+  return (value ?? '')
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+function normalizeHandle(value: string): string {
+  return value.trim().replace(/^@+/, '').toLowerCase();
+}
+
+function getBotToken(env: Env): string {
+  return (env.DISCORD_BOT_TOKEN ?? '')
+    .trim()
+    .replace(/^Bot\s+/i, '')
+    .replace(/^["']|["']$/g, '')
+    .trim();
+}
+
+function defaultCache(): Cache {
+  return (caches as unknown as { default: Cache }).default;
+}
+
+function corsHeaders(env: Env, request: Request): Headers {
+  const allowed = list(env.ALLOWED_ORIGINS);
+  const origin = request.headers.get('Origin');
+  const headers = new Headers({
+    'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type',
+    'Access-Control-Max-Age': '86400',
+    Vary: 'Origin',
+  });
+
+  if (origin && allowed.includes(origin)) {
+    headers.set('Access-Control-Allow-Origin', origin);
+  } else if (allowed.includes('*')) {
+    headers.set('Access-Control-Allow-Origin', '*');
+  }
+
+  return headers;
+}
+
+function json(data: unknown, status: number, headers: Headers, cacheSeconds = 0): Response {
+  const out = new Headers(headers);
+  out.set('Content-Type', 'application/json; charset=utf-8');
+  out.set('Cache-Control', cacheSeconds > 0 ? `public, max-age=${cacheSeconds}` : 'no-store');
+  return new Response(JSON.stringify(data), { status, headers: out });
+}
+
+async function readCache<T>(key: string): Promise<T | null> {
+  try {
+    const response = await defaultCache().match(new Request(key));
+    if (!response) return null;
+    return (await response.json()) as T;
+  } catch {
+    return null;
+  }
+}
+
+async function writeCache(key: string, value: unknown, seconds: number): Promise<void> {
+  try {
+    await defaultCache().put(
+      new Request(key),
+      new Response(JSON.stringify(value), {
+        headers: {
+          'Content-Type': 'application/json',
+          'Cache-Control': `public, max-age=${seconds}`,
+        },
+      }),
+    );
+  } catch {
+    // a cache miss only costs one more discord request
+  }
+}
+
+async function clearCache(key: string): Promise<void> {
+  try {
+    await defaultCache().delete(new Request(key));
+  } catch {
+    // the entry expires on its own
+  }
+}
+
+interface CachedCounts {
+  online: number;
+  total: number;
+  fetchedAt: number;
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function rememberCounts(counts: { online: number; total: number }): Promise<number> {
+  const fetchedAt = Date.now();
+  const cached: CachedCounts = { ...counts, fetchedAt };
+  await Promise.all([
+    writeCache(COUNTS_CACHE_KEY, cached, 45),
+    writeCache(COUNTS_STALE_KEY, cached, 600),
+  ]);
+  return fetchedAt;
+}
+
+async function fetchCountsFromBot(env: Env): Promise<{ online: number; total: number } | null> {
+  const token = getBotToken(env);
+  if (!token || !env.DISCORD_GUILD_ID) return null;
+
+  try {
+    const response = await fetch(
+      `https://discord.com/api/v10/guilds/${env.DISCORD_GUILD_ID}?with_counts=true`,
+      {
+        headers: {
+          Accept: 'application/json',
+          Authorization: `Bot ${token}`,
+          'User-Agent': USER_AGENT,
+        },
+      },
+    );
+
+    if (!response.ok) return null;
+
+    const data = (await response.json()) as {
+      approximate_member_count?: number;
+      approximate_presence_count?: number;
+    };
+    const total = Number(data.approximate_member_count ?? 0);
+    const rawOnline = Number(data.approximate_presence_count ?? 0);
+
+    if (!Number.isFinite(total) || total <= 0) return null;
+
+    return {
+      online: Math.min(total, Math.max(0, Number.isFinite(rawOnline) ? rawOnline : 0)),
+      total,
+    };
+  } catch {
+    return null;
+  }
+}
+
+interface Counts {
+  online: number;
+  total: number;
+  stale: boolean;
+  countedAt: number;
+}
+
+async function fetchCounts(env: Env): Promise<Counts> {
+  const cached = await readCache<CachedCounts>(COUNTS_CACHE_KEY);
+  if (
+    cached &&
+    Number.isFinite(cached.online) &&
+    Number.isFinite(cached.total) &&
+    Date.now() - cached.fetchedAt < 40_000
+  ) {
+    return {
+      online: cached.online,
+      total: cached.total,
+      stale: false,
+      countedAt: cached.fetchedAt,
+    };
+  }
+
+  const cachedStale = await readCache<CachedCounts>(COUNTS_STALE_KEY);
+  const stale =
+    cachedStale && Date.now() - cachedStale.fetchedAt < 600_000 ? cachedStale : null;
+
+  const fromBot = await fetchCountsFromBot(env);
+  if (fromBot) {
+    const countedAt = await rememberCounts(fromBot);
+    return { ...fromBot, stale: false, countedAt };
+  }
+
+  const code = env.DISCORD_INVITE_CODE || 'yopi';
+  let lastStatus = 0;
+
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const response = await fetch(
+        `https://discord.com/api/v10/invites/${encodeURIComponent(code)}?with_counts=true&with_expiration=true`,
+        {
+          headers: {
+            Accept: 'application/json',
+            'User-Agent': USER_AGENT,
+          },
+        },
+      );
+
+      if (response.ok) {
+        const data = (await response.json()) as DiscordInvite;
+        const total = Number(data.profile?.member_count ?? data.approximate_member_count ?? 0);
+        const rawOnline = Number(
+          data.profile?.online_count ?? data.approximate_presence_count ?? 0,
+        );
+
+        if (!Number.isFinite(total) || total <= 0) throw new Error('invite_counts_missing');
+
+        const online = Math.min(total, Math.max(0, Number.isFinite(rawOnline) ? rawOnline : 0));
+        const countedAt = await rememberCounts({ online, total });
+        return { online, total, stale: false, countedAt };
+      }
+
+      lastStatus = response.status;
+      if (response.status !== 429 || attempt > 0) break;
+      await sleep(450);
+    } catch (error) {
+      if (error instanceof Error && error.message === 'invite_counts_missing') {
+        if (stale) return { ...stale, stale: true, countedAt: stale.fetchedAt };
+        throw error;
+      }
+      if (attempt > 0) break;
+      await sleep(250);
+    }
+  }
+
+  if (stale) return { ...stale, stale: true, countedAt: stale.fetchedAt };
+  throw new Error(`invite_${lastStatus || 'network'}`);
+}
+
+function defaultAvatar(id: string): string {
+  try {
+    const index = Number((BigInt(id) >> 22n) % 6n);
+    return `https://cdn.discordapp.com/embed/avatars/${index}.png`;
+  } catch {
+    return 'https://cdn.discordapp.com/embed/avatars/0.png';
+  }
+}
+
+function avatarFor(member: DiscordMember, guildId: string): string {
+  const user = member.user;
+  if (!user) return 'https://cdn.discordapp.com/embed/avatars/0.png';
+
+  const hash = member.avatar ?? user.avatar ?? null;
+  if (!hash) return defaultAvatar(user.id);
+
+  const extension = hash.startsWith('a_') ? 'gif' : 'webp';
+  const path = member.avatar
+    ? `guilds/${guildId}/users/${user.id}/avatars/${hash}.${extension}`
+    : `avatars/${user.id}/${hash}.${extension}`;
+
+  return `https://cdn.discordapp.com/${path}?size=128`;
+}
+
+async function fetchTeam(env: Env): Promise<{ team: TeamMember[] | null; status: TeamStatus }> {
+  const token = getBotToken(env);
+  if (!token) return { team: null, status: 'missing_token' };
+  if (!env.DISCORD_GUILD_ID) return { team: null, status: 'not_configured' };
+
+  const userIds = new Set(list(env.TEAM_USER_IDS));
+  const handles = new Set(list(env.TEAM_HANDLES).map(normalizeHandle));
+  const roleIds = new Set(list(env.TEAM_ROLE_IDS));
+
+  if (userIds.size === 0 && handles.size === 0 && roleIds.size === 0) {
+    return { team: null, status: 'not_configured' };
+  }
+
+  const errorCached = await readCache<{ at: number }>(TEAM_ERROR_KEY);
+  if (errorCached && Date.now() - errorCached.at < 30_000) {
+    return { team: null, status: 'discord_error' };
+  }
+
+  const cached = await readCache<TeamMember[]>(TEAM_CACHE_KEY);
+  if (cached) return { team: cached, status: 'ok' };
+  const stale = await readCache<TeamMember[]>(TEAM_STALE_KEY);
+
+  try {
+    const response = await fetch(
+      `https://discord.com/api/v10/guilds/${env.DISCORD_GUILD_ID}/members?limit=1000`,
+      {
+        headers: {
+          Accept: 'application/json',
+          Authorization: `Bot ${token}`,
+          'User-Agent': USER_AGENT,
+        },
+      },
+    );
+
+    if (!response.ok) {
+      await writeCache(TEAM_ERROR_KEY, { at: Date.now() }, 30);
+      return stale
+        ? { team: stale, status: 'ok' }
+        : { team: null, status: 'discord_error' };
+    }
+
+    const members = (await response.json()) as DiscordMember[];
+    const team = members
+      .filter((member) => {
+        const user = member.user;
+        if (!user) return false;
+        if (userIds.has(user.id)) return true;
+        if (handles.has(normalizeHandle(user.username))) return true;
+        if (roleIds.size > 0 && (member.roles ?? []).some((role) => roleIds.has(role))) return true;
+        return false;
+      })
+      .map((member) => {
+        const user = member.user as DiscordUser;
+        return {
+          id: user.id,
+          displayName: (
+            member.nick?.trim() ||
+            user.global_name?.trim() ||
+            user.username
+          ).trim(),
+          username: user.username,
+          avatarUrl: avatarFor(member, env.DISCORD_GUILD_ID),
+        };
+      })
+      .sort((a, b) => a.username.localeCompare(b.username));
+
+    await clearCache(TEAM_ERROR_KEY);
+    await Promise.all([
+      writeCache(TEAM_CACHE_KEY, team, 60),
+      writeCache(TEAM_STALE_KEY, team, 600),
+    ]);
+    return { team, status: 'ok' };
+  } catch {
+    await writeCache(TEAM_ERROR_KEY, { at: Date.now() }, 30);
+    return stale ? { team: stale, status: 'ok' } : { team: null, status: 'discord_error' };
+  }
+}
+
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    const url = new URL(request.url);
+    const headers = corsHeaders(env, request);
+
+    if (request.method === 'OPTIONS') {
+      return new Response(null, { status: 204, headers });
+    }
+
+    if (request.method !== 'GET' && request.method !== 'HEAD') {
+      return json({ ok: false, error: 'method_not_allowed' }, 405, headers);
+    }
+
+    if (url.pathname === '/health') {
+      return json({ ok: true }, 200, headers);
+    }
+
+    if (url.pathname === '/') {
+      return json(
+        { ok: true, service: 'yopi live api', endpoints: ['/live', '/health'] },
+        200,
+        headers,
+      );
+    }
+
+    if (url.pathname === '/live') {
+      try {
+        const [counts, teamResult] = await Promise.all([fetchCounts(env), fetchTeam(env)]);
+        const payload: LivePayload = {
+          ok: true,
+          online: counts.online,
+          total: counts.total,
+          offline: Math.max(0, counts.total - counts.online),
+          countsStale: counts.stale,
+          countsUpdatedAt: new Date(counts.countedAt).toISOString(),
+          team: teamResult.team,
+          teamStatus: teamResult.status,
+        };
+        return json(payload, 200, headers, 30);
+      } catch {
+        return json({ ok: false, error: 'discord_unavailable' }, 502, headers);
+      }
+    }
+
+    return json({ ok: false, error: 'not_found' }, 404, headers);
+  },
+};

@@ -1,0 +1,140 @@
+import { siteConfig } from '../config/siteConfig';
+import type {
+  AppealFormValues,
+  CustomBotPayload,
+  DiscordWebhookPayload,
+  FormTab,
+  ModFormValues,
+} from './types';
+
+const COLOR_WARM_YELLOW = 0xf2b649; // #F2B649
+const COLOR_TERRACOTTA = 0xb35c44; // #B35C44
+const DISCORD_ID_RE = /^\d{17,20}$/;
+
+function truncateField(value: string, maxLen = 1000): string {
+  const trimmed = value.trim();
+  if (!trimmed) return 'not provided';
+  return trimmed.length > maxLen ? `${trimmed.slice(0, maxLen - 1)}…` : trimmed;
+}
+
+/** the single form field holds a username or an id. split it for the payload. */
+function readHandle(raw: string): { handle: string; userId: string } {
+  const handle = raw.trim().replace(/^@+/, '');
+  return { handle, userId: DISCORD_ID_RE.test(handle) ? handle : '' };
+}
+
+export function buildPayloads(
+  tab: FormTab,
+  modValues: ModFormValues,
+  appealValues: AppealFormValues,
+  submittedAt: string
+): { customBotPayload: CustomBotPayload; discordWebhookPayload: DiscordWebhookPayload } {
+  const serverName = siteConfig.server.name.toLowerCase();
+
+  if (tab === 'mod') {
+    const { handle, userId } = readHandle(modValues.discordUsername);
+    const ageTimezone = modValues.ageTimezone.trim();
+    const availability = modValues.weeklyAvailability.trim();
+    const priorExperience = modValues.priorExperience.trim();
+    const scenarioAnswer = modValues.scenarioAnswer.trim();
+    const motivation = modValues.motivation.trim();
+
+    const customBotPayload: CustomBotPayload = {
+      type: 'mod_application',
+      submittedAt,
+      server: serverName,
+      applicant: {
+        discordUsername: handle,
+        discordUserId: userId,
+        ageTimezone,
+      },
+      answers: {
+        weeklyAvailability: availability || 'not specified',
+        priorExperience: priorExperience || 'none specified',
+        giveawayArgumentScenario: scenarioAnswer,
+        whyModerateYopi: motivation,
+      },
+    };
+
+    const discordWebhookPayload: DiscordWebhookPayload = {
+      username: `${serverName} bot`,
+      embeds: [
+        {
+          title: `new mod application — ${serverName}`,
+          color: COLOR_WARM_YELLOW,
+          fields: [
+            { name: 'discord username or id', value: truncateField(handle, 64), inline: true },
+            { name: 'age range / timezone', value: truncateField(ageTimezone, 256), inline: true },
+            {
+              name: 'weekly availability',
+              value: truncateField(availability || 'not specified', 256),
+              inline: true,
+            },
+            {
+              name: 'prior moderation experience',
+              value: truncateField(priorExperience || 'none specified'),
+            },
+            {
+              name: 'scenario: argument during a giveaway',
+              value: truncateField(scenarioAnswer),
+            },
+            {
+              name: `why moderate ${serverName}?`,
+              value: truncateField(motivation),
+            },
+          ],
+          footer: { text: `${serverName} · mod application` },
+          timestamp: submittedAt,
+        },
+      ],
+    };
+
+    return { customBotPayload, discordWebhookPayload };
+  }
+
+  const { handle, userId } = readHandle(appealValues.discordUsername);
+  const banDate = appealValues.banDate.trim();
+  const banReason = appealValues.banReason.trim();
+  const appealExplanation = appealValues.appealExplanation.trim();
+
+  const customBotPayload: CustomBotPayload = {
+    type: 'ban_appeal',
+    submittedAt,
+    server: serverName,
+    applicant: {
+      discordUsername: handle,
+      discordUserId: userId,
+    },
+    answers: {
+      approximateBanDate: banDate,
+      statedBanReason: banReason,
+      appealExplanation,
+      confirmedServerRules: appealValues.agreedToRules,
+    },
+  };
+
+  const discordWebhookPayload: DiscordWebhookPayload = {
+    username: `${serverName} bot`,
+    embeds: [
+      {
+        title: `new ban appeal — ${serverName}`,
+        color: COLOR_TERRACOTTA,
+        fields: [
+          { name: 'discord username or id', value: truncateField(handle, 64), inline: true },
+          { name: 'approximate ban date', value: truncateField(banDate, 256), inline: true },
+          { name: 'stated ban reason', value: truncateField(banReason, 512) },
+          { name: 'appeal explanation', value: truncateField(appealExplanation) },
+          {
+            name: 'confirmed server rules',
+            value: appealValues.agreedToRules ? 'yes' : 'not checked',
+            inline: true,
+          },
+        ],
+        footer: { text: `${serverName} · ban appeal` },
+        timestamp: submittedAt,
+      },
+    ],
+  };
+
+  return { customBotPayload, discordWebhookPayload };
+}

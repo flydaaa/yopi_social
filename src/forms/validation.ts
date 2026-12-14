@@ -1,0 +1,86 @@
+import { siteConfig } from '../config/siteConfig';
+import { containsProfanity } from './profanity';
+import type { AppealFormValues, FieldErrors, ModFormValues } from './types';
+
+const DISCORD_ID_RE = /^\d{17,20}$/;
+
+/**
+ * one field holds either a username or a user id.
+ * a valid id is anything 17-20 digits. a username is 2-32 characters
+ * and may not contain spaces.
+ */
+function validateHandle(raw: string): string | null {
+  const value = raw.trim().replace(/^@+/, '');
+
+  if (!value) return 'enter your discord username or id.';
+  if (DISCORD_ID_RE.test(value)) return null;
+  if (value.length < 2 || value.length > 32) {
+    return 'username must be 2–32 characters, or a 17–20 digit id.';
+  }
+  if (/\s/.test(value)) return 'usernames cannot contain spaces.';
+  return null;
+}
+
+export function validateModForm(values: ModFormValues): FieldErrors {
+  const errors: FieldErrors = {};
+  const handleError = validateHandle(values.discordUsername);
+
+  if (handleError) errors.discordUsername = handleError;
+
+  if (!values.ageTimezone.trim()) {
+    errors.ageTimezone = 'enter your age range and timezone.';
+  }
+
+  if (!values.scenarioAnswer.trim()) {
+    errors.scenarioAnswer = 'answer the scenario question.';
+  } else if (values.scenarioAnswer.trim().length < 20) {
+    errors.scenarioAnswer = 'write at least 20 characters.';
+  }
+
+  if (!values.motivation.trim()) {
+    errors.motivation = `tell us why you want to moderate ${siteConfig.server.name.toLowerCase()}.`;
+  } else if (values.motivation.trim().length < 15) {
+    errors.motivation = 'write at least 15 characters.';
+  }
+
+  // no swearing or slurs in the answers
+  const answerFields: Array<keyof ModFormValues> = [
+    'ageTimezone',
+    'weeklyAvailability',
+    'priorExperience',
+    'scenarioAnswer',
+    'motivation',
+  ];
+
+  for (const field of answerFields) {
+    if (errors[field]) continue;
+    if (containsProfanity(values[field])) {
+      errors[field] = 'this cannot contain swears.';
+    }
+  }
+
+  return errors;
+}
+
+export function validateAppealForm(values: AppealFormValues): FieldErrors {
+  const errors: FieldErrors = {};
+  const handleError = validateHandle(values.discordUsername);
+
+  if (handleError) errors.discordUsername = handleError;
+
+  if (!values.banDate.trim()) {
+    errors.banDate = 'enter the approximate ban date.';
+  }
+
+  if (!values.banReason.trim()) {
+    errors.banReason = 'enter the stated ban reason (or "unknown").';
+  }
+
+  if (!values.appealExplanation.trim()) {
+    errors.appealExplanation = 'explain why we should reconsider.';
+  } else if (values.appealExplanation.trim().length < 20) {
+    errors.appealExplanation = 'write at least 20 characters.';
+  }
+
+  return errors;
+}

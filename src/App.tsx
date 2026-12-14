@@ -1,0 +1,81 @@
+import { useEffect } from 'react';
+import { Navigate, useLocation } from 'react-router-dom';
+import { useTheme } from './hooks/useTheme';
+import { Navbar } from './components/Navbar';
+import { Footer } from './components/Footer';
+import { RouteEffects } from './components/RouteEffects';
+import { ScrollSpy } from './components/ScrollSpy';
+import { PageFlip } from './components/PageFlip';
+import { PortalHero } from './components/PortalHero';
+import { MinecraftHub } from './components/MinecraftHub';
+import { GiveawaysSection } from './components/GiveawaysSection';
+import { EventsSchedule } from './components/EventsSchedule';
+import { FormsPortal } from './components/FormsPortal';
+import { RulesFaqStaff } from './components/RulesFaqStaff';
+import { SITE_ROUTES, blockId, normalizePath } from './config/routes';
+import { clearScrollNav, isScrollNav } from './config/scrollNav';
+
+/**
+ * the page is one long scroll from home to team. an address only picks where
+ * you land, so the first screen is different for every address, and the wheel
+ * goes both ways from every section. all seven stay on the page: taking the
+ * earlier ones away is what used to trap the page at the top after an arrow.
+ */
+const SECTIONS = [
+  { path: '/', node: <PortalHero /> },
+  { path: '/minecraft', node: <MinecraftHub /> },
+  { path: '/giveaways', node: <GiveawaysSection /> },
+  { path: '/events', node: <EventsSchedule /> },
+  { path: '/apply', node: <FormsPortal /> },
+  { path: '/rules', node: <RulesFaqStaff show="rules" /> },
+  { path: '/team', node: <RulesFaqStaff show="team" /> },
+];
+
+export default function App() {
+  const { theme, toggleTheme } = useTheme();
+  const { pathname } = useLocation();
+
+  const path = normalizePath(pathname);
+  const start = SITE_ROUTES.findIndex((route) => route.path === path);
+  const current = SITE_ROUTES[start];
+
+  // scrolling changes the address, not the page you are reading
+  const fromScroll = isScrollNav(path);
+
+  // keep the mark while it matches the url; drop it on a real page change, so a
+  // later Back or Forward always moves the page again
+  useEffect(() => {
+    if (!fromScroll) {
+      clearScrollNav();
+    }
+  });
+
+  if (!current) {
+    return <Navigate to="/" replace />;
+  }
+
+  return (
+    <div className="app-shell">
+      <RouteEffects />
+      <ScrollSpy />
+      <Navbar theme={theme} onToggleTheme={toggleTheme} />
+      <PageFlip />
+      <main>
+        <h1 className="sr-only">{path === '/' ? 'yopi' : current.label}</h1>
+        <div className="page-stack">
+          {SECTIONS.map((section) => (
+            <div
+              key={section.path}
+              id={blockId(section.path)}
+              data-path={section.path}
+              className="page-block"
+            >
+              {section.node}
+            </div>
+          ))}
+        </div>
+      </main>
+      <Footer />
+    </div>
+  );
+}

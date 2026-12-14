@@ -1,0 +1,168 @@
+# yopi
+
+the website for the **yopi** discord server: minecraft, giveaways, events, mod applications, ban appeals, rules and team.
+
+react 18 + typescript + vite 6 + react-router. no database. a small cloudflare worker serves the live discord data.
+one endless scroll, seven sections, one config file, deployed to github pages at **https://yopi.social**.
+
+## run it locally
+
+```bash
+npm install
+npm run dev
+```
+
+open http://127.0.0.1:5173
+
+## build
+
+```bash
+npm run build     # tsc + vite build -> dist/
+npm run preview   # serve the built files
+```
+
+## the pages
+
+| url | what it shows |
+|---|---|
+| `/` | hero, mascot, and the three shortcut cards |
+| `/minecraft/` | ip, version, how to join, gallery, mc rules |
+| `/giveaways/` | active giveaways and past winners |
+| `/events/` | events, filters, local times |
+| `/apply/` | mod application and ban appeal |
+| `/rules/` | chat, voicechat and faq |
+| `/team/` | staff cards |
+
+every url is a real html file (`minecraft/index.html`, `apply/index.html`, ...) listed in `vite.config.ts`, so each one answers 200 with its own title and link preview. unknown urls get `public/404.html`.
+
+each url starts at its own section: `/` opens at home, `/apply/` opens at apply, and the seven sections stay on the page as one scroll. so no two addresses serve the same first screen, the wheel goes up and down from every section, and scrolling by hand updates the address to the section you are looking at. the menu and the edge arrows move you to another page.
+
+when you add a page: add it to `SITE_ROUTES` in `src/config/routes.ts` (path, label, title, description), add its section to `SECTIONS` in `src/App.tsx`, add the folder with an `index.html`, and add it to the `input` list in `vite.config.ts`.
+
+## where the content lives
+
+**everything you edit day to day is in `src/config/siteConfig.ts`.** no component changes needed.
+
+| section | what it controls |
+|---|---|
+| `server` | name, invite link, tagline, mascot image, hero animation (`heroImage`), promo images (`promoImages`), hero pills |
+| `minecraft` | server name, status, version, java + bedrock address, how-to-join steps, features, gallery, rules |
+| `giveaways` / `pastWinners` | giveaway cards with countdowns, past winner list |
+| `events` | event cards, category filters, timezone display |
+| `communityHighlights` / `memberPerks` / `galleryItems` | the community section (hidden while all three are empty) |
+| `webhooks` | where the two forms post |
+| `rules` / `rulesFooter` | server rules, grouped, with punishment pills |
+| `faq` | faq accordion (hidden while empty) |
+| `staffTeam` | team cards, avatars in `public/team/` |
+
+empty arrays are fine. the page shows a tidy empty state instead of a broken grid.
+
+### minecraft version
+
+mojang numbers releases by year since 2026 (`26.1`, `26.2`, `26.3`, `26.4`), so `26.4` is the current java release (8 dec 2026). it lives in `siteConfig.minecraft.version`, and the join steps repeat it as text.
+
+## the forms
+
+two forms in `src/components/FormsPortal.tsx`: a **mod application** and a **ban appeal**.
+
+both validate in the browser, build a payload, and post json to `siteConfig.webhooks`:
+
+- `format: 'custom-bot'` posts `{ type, submittedAt, server, applicant, answers }`
+- `format: 'discord-webhook'` posts a discord embed instead
+
+the live endpoint is a cloudflare worker. it wants a real discord user id in `applicant.discordUserId`: a username-only submission comes back as `400 invalid discord user id`, and the form then asks the person to paste their id. the cors header only lists `https://yopi.social`, so other origins may not be able to read the reply.
+
+mod application answers also go through `src/forms/profanity.ts` before sending. it matches whole words only, folds common leet spellings, and stops the send with **this cannot contain swears.** on the field.
+
+to test locally, point the forms at your own endpoint:
+
+```bash
+cp .env.example .env.local
+# edit VITE_FORMS_ENDPOINT=https://your-test-worker.workers.dev
+```
+
+`.env.local` is ignored by git. if the url is empty the form runs in preview mode and shows copyable json, which is enough for layout work.
+
+### test the forms locally (they really send)
+
+the repo has a tiny relay that accepts the post and prints it. nothing reaches discord.
+
+```bash
+npm run forms:relay   # terminal 1 — listens on http://127.0.0.1:8787
+```
+
+```bash
+# .env.local
+VITE_FORMS_ENDPOINT=http://127.0.0.1:8787
+```
+
+```bash
+npm run dev           # terminal 2 — restart it after editing .env.local
+```
+
+submit the form in the page and the json shows up in terminal 1.
+
+## live discord data
+
+the home page shows a live online / total member count, and the team cards read names, usernames and avatars from discord.
+
+both come from the `yopi` cloudflare worker in `worker/`:
+
+- `GET https://yopi.yopisocial.workers.dev/live` returns `{ online, total, offline, team, ... }`.
+- the count tries the bot count first, then falls back to the public invite `discord.gg/yopi`.
+- team profiles need the bot token as the worker secret `DISCORD_BOT_TOKEN`:
+
+  ```bash
+  npx wrangler secret put DISCORD_BOT_TOKEN --config worker/wrangler.toml
+  ```
+
+- deploy worker changes with:
+
+  ```bash
+  npx wrangler deploy --config worker/wrangler.toml
+  ```
+
+the site polls every 30 seconds. if the worker is down, it keeps the last count and falls back to `siteConfig.staffTeam` for the team. the team filter is `TEAM_HANDLES` (or `TEAM_USER_IDS` / `TEAM_ROLE_IDS`) in `worker/wrangler.toml`.
+
+## deploy
+
+the live site is published from the `gh-pages` branch. github actions is unavailable for now, so the branch is the deploy path.
+
+```bash
+npm run deploy:pages
+```
+
+this builds `dist/` and pushes it to `gh-pages`; pages rebuilds `yopi.social`. the old `.github/workflows/deploy.yml` is kept for when actions is available again; it is manual-only now. switch pages back to "github actions" in repo settings to use it.
+
+`public/CNAME` ships `yopi.social` inside the build, so the custom domain stays. do not add a second CNAME at the root of `main`; pages only uses the one in the published build.
+
+also in `public/`: `robots.txt`, `sitemap.xml`, and `404.html` (github pages serves it for unknown paths).
+
+## structure
+
+```
+worker/                       cloudflare worker for live discord data
+src/
+  App.tsx                     page order
+  config/siteConfig.ts        all content
+  forms/                      types, validation, payload builders
+  hooks/                      useTheme, useCountdown
+  utils/                      clipboard, status pill
+  components/
+    minecraft/artwork.tsx     feature icons + gallery svg art
+    *.tsx                     one file per page section
+  styles/                     portal.css, community.css, forms.css
+```
+
+## known issues
+
+- **`www.yopi.social` shows a certificate warning.** dns points `www` at github pages, but the pages certificate covers only `yopi.social`. fix: repo → settings → pages → add `www.yopi.social` as a second custom domain (needs admin rights).
+- **no license yet.** add one before the repo gets wider use.
+- **no linter, formatter or tests yet.** when you want them:
+
+  ```bash
+  npm i -D eslint @eslint/js typescript-eslint eslint-plugin-react-hooks prettier
+  npm i -D vitest jsdom @testing-library/react
+  ```
+
+  run a formatter once, in its own commit, so the diff stays reviewable.

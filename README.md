@@ -50,7 +50,7 @@ when you add a page: add it to `SITE_ROUTES` in `src/config/routes.ts` (path, la
 | `giveaways` / `pastWinners` | giveaway cards with countdowns, past winner list |
 | `events` | event cards, category filters, timezone display |
 | `communityHighlights` / `memberPerks` / `galleryItems` | the community section (hidden while all three are empty) |
-| `webhooks` | where the two forms post |
+| `webhooks` | form payload settings; the default endpoint is `FORMS_ENDPOINT` in `src/forms/endpoint.ts` |
 | `rules` / `rulesFooter` | server rules, grouped, with punishment pills |
 | `faq` | faq accordion (hidden while empty) |
 | `staffTeam` | team cards, avatars in `public/team/` |
@@ -65,7 +65,7 @@ mojang numbers releases by year since 2026 (`26.1`, `26.2`, `26.3`, `26.4`), so 
 
 two forms in `src/components/FormsPortal.tsx`: a **mod application** and a **ban appeal**.
 
-both validate in the browser, build a payload, and post json to `siteConfig.webhooks`:
+both validate in the browser, build a payload, and post json to `siteConfig.webhooks` (the default endpoint is `FORMS_ENDPOINT` in `src/forms/endpoint.ts`, overridable with `VITE_FORMS_ENDPOINT`):
 
 - `format: 'custom-bot'` posts `{ type, submittedAt, server, applicant, answers }`
 - `format: 'discord-webhook'` posts a discord embed instead
@@ -126,13 +126,13 @@ the site polls every 30 seconds. if the worker is down, it keeps the last count 
 
 ## deploy
 
-the live site is published from the `gh-pages` branch. github actions is unavailable for now, so the branch is the deploy path.
+the live site is published from the `gh-pages` branch. github pages is configured for branch deployment from `gh-pages` (root).
 
 ```bash
 npm run deploy:pages
 ```
 
-this builds `dist/` and pushes it to `gh-pages`; pages rebuilds `yopi.social`. the old `.github/workflows/deploy.yml` is kept for when actions is available again; it is manual-only now. switch pages back to "github actions" in repo settings to use it.
+this builds `dist/` and pushes it to `gh-pages`; github pages rebuilds `yopi.social`.
 
 `public/CNAME` ships `yopi.social` inside the build, so the custom domain stays. do not add a second CNAME at the root of `main`; pages only uses the one in the published build.
 

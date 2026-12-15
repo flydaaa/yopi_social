@@ -36,6 +36,24 @@ import '../styles/forms.css';
 
 const COOLDOWN_SECONDS = 5;
 
+const LOOKUP_FEEDBACK = {
+  not_found: {
+    field: 'we could not find that username in the discord server. use your discord id (17–20 digits).',
+    message:
+      'we could not find that username in the yopi discord server. paste your discord id instead: right-click your name in discord and pick "copy user id".',
+  },
+  unavailable: {
+    field: 'username lookup is unavailable right now. use your discord id (17–20 digits).',
+    message:
+      'could not check that username right now. paste your discord id instead: right-click your name in discord and pick "copy user id".',
+  },
+  invalid: {
+    field: 'enter a valid username, or username#1234 for a legacy account.',
+    message:
+      'that username does not look valid. check it, or paste your discord id instead: right-click your name in discord and pick "copy user id".',
+  },
+} as const;
+
 export function FormsPortal() {
   const baseId = useId();
   const [activeTab, setActiveTab] = useState<FormTab>('mod');
@@ -141,19 +159,10 @@ export function FormsPortal() {
       const lookup = await resolveDiscordUsername(cleanHandle);
       if (!lookup.ok) {
         setIsSubmitting(false);
-        const notFound = lookup.reason === 'not_found';
-        setErrors({
-          discordUsername: notFound
-            ? 'we could not find that username in the discord server. use your discord id (17–20 digits).'
-            : 'username lookup is unavailable right now. use your discord id (17–20 digits).',
-        });
+        const feedback = LOOKUP_FEEDBACK[lookup.reason];
+        setErrors({ discordUsername: feedback.field });
         setShowIdHelper(true);
-        setSubmitError({
-          message: notFound
-            ? 'we could not find that username in the yopi discord server. paste your discord id instead: right-click your name in discord and pick "copy user id".'
-            : 'could not check that username right now. paste your discord id instead: right-click your name in discord and pick "copy user id".',
-          corsHint: false,
-        });
+        setSubmitError({ message: feedback.message, corsHint: false });
         return;
       }
       resolvedUserId = lookup.id;

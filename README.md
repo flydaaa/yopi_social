@@ -109,7 +109,7 @@ the home page shows a live online / total member count, and the team cards read 
 both come from the `yopi` cloudflare worker in `worker/`:
 
 - `GET https://yopi.yopisocial.workers.dev/live` returns `{ online, total, offline, team, ... }`.
-- `GET https://yopi.yopisocial.workers.dev/resolve?username=<handle>` returns `{ ok: true, id, username, displayName }` for an exact server username. otherwise it answers `400 invalid_username`, `404 not_found`, or `503 lookup_unavailable`.
+- `GET https://yopi.yopisocial.workers.dev/resolve?username=<handle>` returns `{ ok: true, id, username }` for an exact server username. otherwise it answers `400 invalid_username`, `404 not_found`, or `503 lookup_unavailable`.
 - the count tries the bot count first, then falls back to the public invite `discord.gg/yopi`.
 - team profiles and username lookups need the bot token as the worker secret `DISCORD_BOT_TOKEN`:
 

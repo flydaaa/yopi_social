@@ -60,7 +60,6 @@ interface TeamMember {
 interface ResolvedUser {
   id: string;
   username: string;
-  displayName: string;
 }
 
 interface DiscordBan {
@@ -85,6 +84,7 @@ const TEAM_CACHE_KEY = `${CACHE_BASE}/team/v1`;
 const TEAM_STALE_KEY = `${CACHE_BASE}/team-stale/v1`;
 const TEAM_ERROR_KEY = `${CACHE_BASE}/team-error/v1`;
 const RESOLVE_CACHE_PREFIX = `${CACHE_BASE}/resolve/v1`;
+const RESOLVE_MISS_PREFIX = `${CACHE_BASE}/resolve-miss/v1`;
 const USER_AGENT = 'yopi-site (https://yopi.social, 1.0)';
 
 function list(value: string | undefined): string[] {
@@ -104,6 +104,14 @@ function getBotToken(env: Env): string {
     .replace(/^Bot\s+/i, '')
     .replace(/^["']|["']$/g, '')
     .trim();
+}
+
+function discordHeaders(token: string): Record<string, string> {
+  return {
+    Accept: 'application/json',
+    Authorization: `Bot ${token}`,
+    'User-Agent': USER_AGENT,
+  };
 }
 
 function defaultCache(): Cache {
@@ -197,13 +205,7 @@ async function fetchCountsFromBot(env: Env): Promise<{ online: number; total: nu
   try {
     const response = await fetch(
       `https://discord.com/api/v10/guilds/${env.DISCORD_GUILD_ID}?with_counts=true`,
-      {
-        headers: {
-          Accept: 'application/json',
-          Authorization: `Bot ${token}`,
-          'User-Agent': USER_AGENT,
-        },
-      },
+      { headers: discordHeaders(token) },
     );
 
     if (!response.ok) return null;
@@ -354,13 +356,7 @@ async function fetchTeam(env: Env): Promise<{ team: TeamMember[] | null; status:
   try {
     const response = await fetch(
       `https://discord.com/api/v10/guilds/${env.DISCORD_GUILD_ID}/members?limit=1000`,
-      {
-        headers: {
-          Accept: 'application/json',
-          Authorization: `Bot ${token}`,
-          'User-Agent': USER_AGENT,
-        },
-      },
+      { headers: discordHeaders(token) },
     );
 
     if (!response.ok) {
@@ -434,22 +430,17 @@ function usernameMatches(user: DiscordUser, lookup: UsernameLookup): boolean {
   return true;
 }
 
-function profileFromUser(user: DiscordUser, member?: DiscordMember): ResolvedUser {
+function profileFromUser(user: DiscordUser): ResolvedUser {
   return {
     id: user.id,
     username: user.username,
-    displayName: (
-      member?.nick?.trim() ||
-      user.global_name?.trim() ||
-      user.username
-    ).trim(),
   };
 }
 
 function cachedProfile(value: ResolvedUser | null): ResolvedUser | null {
   if (!value) return null;
   if (typeof value.id !== 'string' || !/^\d{17,20}$/.test(value.id)) return null;
-  if (typeof value.username !== 'string' || typeof value.displayName !== 'string') return null;
+  if (typeof value.username !== 'string') return null;
   return value;
 }
 
@@ -463,18 +454,17 @@ async function resolveDiscordUser(
   const lookupKey = lookup.discriminator
     ? `${lookup.query}#${lookup.discriminator}`
     : lookup.query;
-  const cacheKey = `${RESOLVE_CACHE_PREFIX}/${encodeURIComponent(lookupKey)}`;
+  const encodedKey = encodeURIComponent(lookupKey);
+  const cacheKey = `${RESOLVE_CACHE_PREFIX}/${encodedKey}`;
+  const missKey = `${RESOLVE_MISS_PREFIX}/${encodedKey}`;
   const cached = cachedProfile(await readCache<ResolvedUser>(cacheKey));
   if (cached) return { user: cached, error: null };
 
   const token = getBotToken(env);
   if (!token || !env.DISCORD_GUILD_ID) return { user: null, error: 'unavailable' };
+  if (await readCache<{ missing: true }>(missKey)) return { user: null, error: 'not_found' };
 
-  const headers = {
-    Accept: 'application/json',
-    Authorization: `Bot ${token}`,
-    'User-Agent': USER_AGENT,
-  };
+  const headers = discordHeaders(token);
 
   try {
     const response = await fetch(
@@ -496,8 +486,8 @@ async function resolveDiscordUser(
     });
 
     if (match?.user) {
-      const profile = profileFromUser(match.user, match);
-      await writeCache(cacheKey, profile, 300);
+      const profile = profileFromUser(match.user);
+      await Promise.all([writeCache(cacheKey, profile, 300), clearCache(missKey)]);
       return { user: profile, error: null };
     }
   } catch {
@@ -521,13 +511,14 @@ async function resolveDiscordUser(
 
     if (ban?.user) {
       const profile = profileFromUser(ban.user);
-      await writeCache(cacheKey, profile, 300);
+      await Promise.all([writeCache(cacheKey, profile, 300), clearCache(missKey)]);
       return { user: profile, error: null };
     }
   } catch {
     // the ban list is optional; a missing permission means "not found"
   }
 
+  await writeCache(missKey, { missing: true }, 60);
   return { user: null, error: 'not_found' };
 }
 

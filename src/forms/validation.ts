@@ -3,20 +3,30 @@ import { isDiscordId, normalizeDiscordHandle } from './handle';
 import { containsProfanity } from './profanity';
 import type { AppealFormValues, FieldErrors, ModFormValues } from './types';
 
+const LEGACY_HANDLE_RE = /^([^#]+)#(\d{4})$/;
+
 /**
  * one field holds either a username or a user id.
  * a valid id is anything 17-20 digits. a username is 2-32 characters
- * and may not contain spaces.
+ * and may not contain spaces. legacy accounts may add a 4-digit tag.
  */
 function validateHandle(raw: string): string | null {
   const value = normalizeDiscordHandle(raw);
 
   if (!value) return 'enter your discord username or id.';
   if (isDiscordId(value)) return null;
-  if (value.length < 2 || value.length > 32) {
+
+  let name = value;
+  if (value.includes('#')) {
+    const legacy = LEGACY_HANDLE_RE.exec(value);
+    if (!legacy) return 'enter a valid username, or username#1234 for a legacy account.';
+    name = legacy[1];
+  }
+
+  if (name.length < 2 || name.length > 32) {
     return 'username must be 2–32 characters, or a 17–20 digit id.';
   }
-  if (/\s/.test(value)) return 'usernames cannot contain spaces.';
+  if (/\s/.test(name)) return 'usernames cannot contain spaces.';
   return null;
 }
 

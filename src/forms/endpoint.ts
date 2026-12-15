@@ -14,7 +14,7 @@ export const FORMS_ENDPOINT =
 
 export type DiscordLookupResult =
   | { ok: true; id: string; username: string }
-  | { ok: false; reason: 'not_found' | 'unavailable' };
+  | { ok: false; reason: 'not_found' | 'unavailable' | 'invalid' };
 
 /** resolve a discord username to a user id through the yopi live worker */
 export async function resolveDiscordUsername(raw: string): Promise<DiscordLookupResult> {
@@ -35,6 +35,7 @@ export async function resolveDiscordUsername(raw: string): Promise<DiscordLookup
       }
     );
 
+    if (response.status === 400) return { ok: false, reason: 'invalid' };
     if (response.status === 404) return { ok: false, reason: 'not_found' };
     if (!response.ok) return { ok: false, reason: 'unavailable' };
 

@@ -1,8 +1,7 @@
 import { siteConfig } from '../config/siteConfig';
+import { isDiscordId, normalizeDiscordHandle } from './handle';
 import { containsProfanity } from './profanity';
 import type { AppealFormValues, FieldErrors, ModFormValues } from './types';
-
-const DISCORD_ID_RE = /^\d{17,20}$/;
 
 /**
  * one field holds either a username or a user id.
@@ -10,10 +9,10 @@ const DISCORD_ID_RE = /^\d{17,20}$/;
  * and may not contain spaces.
  */
 function validateHandle(raw: string): string | null {
-  const value = raw.trim().replace(/^@+/, '');
+  const value = normalizeDiscordHandle(raw);
 
   if (!value) return 'enter your discord username or id.';
-  if (DISCORD_ID_RE.test(value)) return null;
+  if (isDiscordId(value)) return null;
   if (value.length < 2 || value.length > 32) {
     return 'username must be 2–32 characters, or a 17–20 digit id.';
   }

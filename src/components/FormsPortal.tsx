@@ -28,7 +28,8 @@ import {
   type SubmissionSnapshot,
 } from '../forms/types';
 import { validateAppealForm, validateModForm } from '../forms/validation';
-import { describeErrorResponse } from '../forms/endpoint';
+import { describeErrorResponse, resolveDiscordUsername } from '../forms/endpoint';
+import { isDiscordId, normalizeDiscordHandle } from '../forms/handle';
 import { buildPayloads } from '../forms/payloads';
 import { copyText } from '../utils/clipboard';
 import '../styles/forms.css';
@@ -126,11 +127,44 @@ export function FormsPortal() {
 
     setErrors({});
     const submittedAt = new Date().toISOString();
+    const rawHandle =
+      activeTab === 'mod' ? modValues.discordUsername : appealValues.discordUsername;
+    const cleanHandle = normalizeDiscordHandle(rawHandle);
+    let resolvedUserId = '';
+
+    if (
+      isEndpointConfigured &&
+      siteConfig.webhooks.format === 'custom-bot' &&
+      !isDiscordId(cleanHandle)
+    ) {
+      setIsSubmitting(true);
+      const lookup = await resolveDiscordUsername(cleanHandle);
+      if (!lookup.ok) {
+        setIsSubmitting(false);
+        const notFound = lookup.reason === 'not_found';
+        setErrors({
+          discordUsername: notFound
+            ? 'we could not find that username in the discord server. use your discord id (17–20 digits).'
+            : 'username lookup is unavailable right now. use your discord id (17–20 digits).',
+        });
+        setShowIdHelper(true);
+        setSubmitError({
+          message: notFound
+            ? 'we could not find that username in the yopi discord server. paste your discord id instead: right-click your name in discord and pick "copy user id".'
+            : 'could not check that username right now. paste your discord id instead: right-click your name in discord and pick "copy user id".',
+          corsHint: false,
+        });
+        return;
+      }
+      resolvedUserId = lookup.id;
+    }
+
     const { customBotPayload, discordWebhookPayload } = buildPayloads(
       activeTab,
       modValues,
       appealValues,
-      submittedAt
+      submittedAt,
+      resolvedUserId
     );
 
     if (!isEndpointConfigured) {
@@ -504,7 +538,7 @@ export function FormsPortal() {
                       </span>
                     ) : (
                       <span id={`${baseId}-${activeTab}-handle-hint`} className="field-hint">
-                        an id always works. a username may not be enough to find you.
+                        a username works for yopi discord members. an id always works.
                       </span>
                     )}
                   </div>
@@ -873,7 +907,7 @@ export function FormsPortal() {
                 </li>
                 <li>
                   <span className="forms-checklist-dot" aria-hidden="true" />
-                  <span>a username works. an id is faster for us to find you.</span>
+                  <span>a username works for yopi discord members. an id always works.</span>
                 </li>
                 <li>
                   <span className="forms-checklist-dot" aria-hidden="true" />

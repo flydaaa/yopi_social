@@ -1,4 +1,5 @@
 import { siteConfig } from '../config/siteConfig';
+import { isDiscordId, normalizeDiscordHandle } from './handle';
 import type {
   AppealFormValues,
   CustomBotPayload,
@@ -9,8 +10,6 @@ import type {
 
 const COLOR_WARM_YELLOW = 0xf2b649; // #F2B649
 const COLOR_TERRACOTTA = 0xb35c44; // #B35C44
-const DISCORD_ID_RE = /^\d{17,20}$/;
-
 function truncateField(value: string, maxLen = 1000): string {
   const trimmed = value.trim();
   if (!trimmed) return 'not provided';
@@ -18,21 +17,30 @@ function truncateField(value: string, maxLen = 1000): string {
 }
 
 /** the single form field holds a username or an id. split it for the payload. */
-function readHandle(raw: string): { handle: string; userId: string } {
-  const handle = raw.trim().replace(/^@+/, '');
-  return { handle, userId: DISCORD_ID_RE.test(handle) ? handle : '' };
+function readHandle(
+  raw: string,
+  resolvedUserId: string
+): { handle: string; userId: string } {
+  const handle = normalizeDiscordHandle(raw);
+  const userId = isDiscordId(handle)
+    ? handle
+    : isDiscordId(resolvedUserId)
+      ? resolvedUserId
+      : '';
+  return { handle, userId };
 }
 
 export function buildPayloads(
   tab: FormTab,
   modValues: ModFormValues,
   appealValues: AppealFormValues,
-  submittedAt: string
+  submittedAt: string,
+  resolvedUserId = ''
 ): { customBotPayload: CustomBotPayload; discordWebhookPayload: DiscordWebhookPayload } {
   const serverName = siteConfig.server.name.toLowerCase();
 
   if (tab === 'mod') {
-    const { handle, userId } = readHandle(modValues.discordUsername);
+    const { handle, userId } = readHandle(modValues.discordUsername, resolvedUserId);
     const ageTimezone = modValues.ageTimezone.trim();
     const availability = modValues.weeklyAvailability.trim();
     const priorExperience = modValues.priorExperience.trim();
@@ -92,7 +100,7 @@ export function buildPayloads(
     return { customBotPayload, discordWebhookPayload };
   }
 
-  const { handle, userId } = readHandle(appealValues.discordUsername);
+  const { handle, userId } = readHandle(appealValues.discordUsername, resolvedUserId);
   const banDate = appealValues.banDate.trim();
   const banReason = appealValues.banReason.trim();
   const appealExplanation = appealValues.appealExplanation.trim();

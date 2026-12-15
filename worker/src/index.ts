@@ -5,9 +5,13 @@
  *   online / total / offline member counts, plus the team profiles when the
  *   DISCORD_BOT_TOKEN secret and a team filter are configured.
  *
+ * GET /resolve?username=<handle>
+ *   resolves an exact discord username in the guild to a user id for the forms.
+ *
  * the counts use the public discord invite, so they work without a secret.
  * the team list uses the bot token and only returns the members that match
- * TEAM_USER_IDS, TEAM_HANDLES or TEAM_ROLE_IDS.
+ * TEAM_USER_IDS, TEAM_HANDLES or TEAM_ROLE_IDS. the username lookup also uses
+ * the bot token and needs the bot to be a member of the guild.
  */
 
 interface Env {
@@ -25,6 +29,7 @@ type TeamStatus = 'ok' | 'not_configured' | 'missing_token' | 'discord_error';
 interface DiscordUser {
   id: string;
   username: string;
+  discriminator?: string;
   global_name?: string | null;
   avatar?: string | null;
 }
@@ -52,6 +57,16 @@ interface TeamMember {
   avatarUrl: string;
 }
 
+interface ResolvedUser {
+  id: string;
+  username: string;
+  displayName: string;
+}
+
+interface DiscordBan {
+  user?: DiscordUser;
+}
+
 interface LivePayload {
   ok: true;
   online: number;
@@ -69,6 +84,7 @@ const COUNTS_STALE_KEY = `${CACHE_BASE}/counts-stale/v1`;
 const TEAM_CACHE_KEY = `${CACHE_BASE}/team/v1`;
 const TEAM_STALE_KEY = `${CACHE_BASE}/team-stale/v1`;
 const TEAM_ERROR_KEY = `${CACHE_BASE}/team-error/v1`;
+const RESOLVE_CACHE_PREFIX = `${CACHE_BASE}/resolve/v1`;
 const USER_AGENT = 'yopi-site (https://yopi.social, 1.0)';
 
 function list(value: string | undefined): string[] {
@@ -391,6 +407,130 @@ async function fetchTeam(env: Env): Promise<{ team: TeamMember[] | null; status:
   }
 }
 
+interface UsernameLookup {
+  query: string;
+  discriminator?: string;
+}
+
+type ResolveError = 'invalid_username' | 'not_found' | 'unavailable' | null;
+
+function parseUsernameLookup(raw: string): UsernameLookup | null {
+  const cleaned = raw.trim().replace(/^@+/, '');
+  if (!cleaned) return null;
+
+  const hashIndex = cleaned.indexOf('#');
+  const name = hashIndex >= 0 ? cleaned.slice(0, hashIndex) : cleaned;
+  const discriminator = hashIndex >= 0 ? cleaned.slice(hashIndex + 1) : undefined;
+
+  if (name.length < 2 || name.length > 32 || /\s/.test(name)) return null;
+  if (discriminator !== undefined && !/^\d{4}$/.test(discriminator)) return null;
+
+  return { query: name.toLowerCase(), discriminator };
+}
+
+function usernameMatches(user: DiscordUser, lookup: UsernameLookup): boolean {
+  if (normalizeHandle(user.username) !== lookup.query) return false;
+  if (lookup.discriminator && user.discriminator !== lookup.discriminator) return false;
+  return true;
+}
+
+function profileFromUser(user: DiscordUser, member?: DiscordMember): ResolvedUser {
+  return {
+    id: user.id,
+    username: user.username,
+    displayName: (
+      member?.nick?.trim() ||
+      user.global_name?.trim() ||
+      user.username
+    ).trim(),
+  };
+}
+
+function cachedProfile(value: ResolvedUser | null): ResolvedUser | null {
+  if (!value) return null;
+  if (typeof value.id !== 'string' || !/^\d{17,20}$/.test(value.id)) return null;
+  if (typeof value.username !== 'string' || typeof value.displayName !== 'string') return null;
+  return value;
+}
+
+async function resolveDiscordUser(
+  env: Env,
+  rawUsername: string,
+): Promise<{ user: ResolvedUser | null; error: ResolveError }> {
+  const lookup = parseUsernameLookup(rawUsername);
+  if (!lookup) return { user: null, error: 'invalid_username' };
+
+  const lookupKey = lookup.discriminator
+    ? `${lookup.query}#${lookup.discriminator}`
+    : lookup.query;
+  const cacheKey = `${RESOLVE_CACHE_PREFIX}/${encodeURIComponent(lookupKey)}`;
+  const cached = cachedProfile(await readCache<ResolvedUser>(cacheKey));
+  if (cached) return { user: cached, error: null };
+
+  const token = getBotToken(env);
+  if (!token || !env.DISCORD_GUILD_ID) return { user: null, error: 'unavailable' };
+
+  const headers = {
+    Accept: 'application/json',
+    Authorization: `Bot ${token}`,
+    'User-Agent': USER_AGENT,
+  };
+
+  try {
+    const response = await fetch(
+      `https://discord.com/api/v10/guilds/${env.DISCORD_GUILD_ID}/members/search?query=${encodeURIComponent(lookup.query)}&limit=100`,
+      { headers },
+    );
+
+    if (!response.ok) {
+      console.warn(`resolve_member_search_failed ${response.status}`);
+      return { user: null, error: 'unavailable' };
+    }
+
+    const members = (await response.json()) as DiscordMember[];
+    if (!Array.isArray(members)) return { user: null, error: 'unavailable' };
+
+    const match = members.find((member) => {
+      const user = member.user;
+      return Boolean(user && usernameMatches(user, lookup));
+    });
+
+    if (match?.user) {
+      const profile = profileFromUser(match.user, match);
+      await writeCache(cacheKey, profile, 300);
+      return { user: profile, error: null };
+    }
+  } catch {
+    return { user: null, error: 'unavailable' };
+  }
+
+  try {
+    const response = await fetch(
+      `https://discord.com/api/v10/guilds/${env.DISCORD_GUILD_ID}/bans?limit=1000`,
+      { headers },
+    );
+    if (!response.ok) return { user: null, error: 'not_found' };
+
+    const bans = (await response.json()) as DiscordBan[];
+    if (!Array.isArray(bans)) return { user: null, error: 'not_found' };
+
+    const ban = bans.find((item) => {
+      const user = item.user;
+      return Boolean(user && usernameMatches(user, lookup));
+    });
+
+    if (ban?.user) {
+      const profile = profileFromUser(ban.user);
+      await writeCache(cacheKey, profile, 300);
+      return { user: profile, error: null };
+    }
+  } catch {
+    // the ban list is optional; a missing permission means "not found"
+  }
+
+  return { user: null, error: 'not_found' };
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
@@ -410,10 +550,24 @@ export default {
 
     if (url.pathname === '/') {
       return json(
-        { ok: true, service: 'yopi live api', endpoints: ['/live', '/health'] },
+        { ok: true, service: 'yopi live api', endpoints: ['/live', '/resolve', '/health'] },
         200,
         headers,
       );
+    }
+
+    if (url.pathname === '/resolve') {
+      const lookup = await resolveDiscordUser(env, url.searchParams.get('username') ?? '');
+      if (lookup.error === 'invalid_username') {
+        return json({ ok: false, error: 'invalid_username' }, 400, headers);
+      }
+      if (lookup.error === 'not_found') {
+        return json({ ok: false, error: 'not_found' }, 404, headers);
+      }
+      if (lookup.error === 'unavailable' || !lookup.user) {
+        return json({ ok: false, error: 'lookup_unavailable' }, 503, headers);
+      }
+      return json({ ok: true, ...lookup.user }, 200, headers);
     }
 
     if (url.pathname === '/live') {

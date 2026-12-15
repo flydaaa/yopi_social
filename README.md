@@ -70,7 +70,7 @@ both validate in the browser, build a payload, and post json to `siteConfig.webh
 - `format: 'custom-bot'` posts `{ type, submittedAt, server, applicant, answers }`
 - `format: 'discord-webhook'` posts a discord embed instead
 
-the live endpoint is a cloudflare worker. it wants a real discord user id in `applicant.discordUserId`: a username-only submission comes back as `400 invalid discord user id`, and the form then asks the person to paste their id. the cors header only lists `https://yopi.social`, so other origins may not be able to read the reply.
+the live endpoint is a cloudflare worker. it wants a real discord user id in `applicant.discordUserId`. when the visitor enters a username, the form first asks the `yopi` worker (`GET /resolve?username=...`) for the matching id and sends that id to the forms worker. a username works for members of the yopi discord server (and banned users when the bot can read the ban list); if it cannot be matched, the form asks for the numeric id instead. the forms worker's cors header only lists `https://yopi.social`, so other origins may not be able to read the reply.
 
 mod application answers also go through `src/forms/profanity.ts` before sending. it matches whole words only, folds common leet spellings, and stops the send with **this cannot contain swears.** on the field.
 
@@ -109,8 +109,9 @@ the home page shows a live online / total member count, and the team cards read 
 both come from the `yopi` cloudflare worker in `worker/`:
 
 - `GET https://yopi.yopisocial.workers.dev/live` returns `{ online, total, offline, team, ... }`.
+- `GET https://yopi.yopisocial.workers.dev/resolve?username=<handle>` returns `{ ok: true, id, username, displayName }` for an exact server username. otherwise it answers `400 invalid_username`, `404 not_found`, or `503 lookup_unavailable`.
 - the count tries the bot count first, then falls back to the public invite `discord.gg/yopi`.
-- team profiles need the bot token as the worker secret `DISCORD_BOT_TOKEN`:
+- team profiles and username lookups need the bot token as the worker secret `DISCORD_BOT_TOKEN`:
 
   ```bash
   npx wrangler secret put DISCORD_BOT_TOKEN --config worker/wrangler.toml
@@ -123,6 +124,8 @@ both come from the `yopi` cloudflare worker in `worker/`:
   ```
 
 the site polls every 30 seconds. if the worker is down, it keeps the last count and falls back to `siteConfig.staffTeam` for the team. the team filter is `TEAM_HANDLES` (or `TEAM_USER_IDS` / `TEAM_ROLE_IDS`) in `worker/wrangler.toml`.
+
+`/resolve` searches the guild's members with the bot token, so the bot must be in the yopi server. banned applicants are matched from the guild ban list when the bot can read bans. a discord user who is not in the server cannot be matched by username and must use their numeric id.
 
 ## deploy
 

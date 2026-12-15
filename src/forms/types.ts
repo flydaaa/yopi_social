@@ -27,7 +27,7 @@ export interface CustomBotPayload {
   server: string;
   applicant: {
     discordUsername: string;
-    /** empty when the person gave a username instead of an id */
+    /** filled from the username lookup for live submissions */
     discordUserId: string;
     ageTimezone?: string;
   };

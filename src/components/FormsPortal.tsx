@@ -13,9 +13,7 @@ import {
   HelpCircle,
   Loader2,
   RotateCcw,
-  Scale,
   Send,
-  ShieldCheck,
 } from 'lucide-react';
 import { siteConfig, type WebhookFormat } from '../config/siteConfig';
 import {
@@ -23,7 +21,7 @@ import {
   INITIAL_MOD_VALUES,
   type AppealFormValues,
   type FieldErrors,
-  type FormTab,
+  type FormMode,
   type ModFormValues,
   type SubmissionSnapshot,
 } from '../forms/types';
@@ -35,6 +33,26 @@ import { copyText } from '../utils/clipboard';
 import '../styles/forms.css';
 
 const COOLDOWN_SECONDS = 5;
+
+const PAGE_COPY: Record<
+  FormMode,
+  { id: string; heading: string; subtitle: string; otherPath: string; otherLabel: string }
+> = {
+  mod: {
+    id: 'apply',
+    heading: 'mod application',
+    subtitle: 'apply to join the yopi mod team.',
+    otherPath: '/appeals',
+    otherLabel: 'banned? submit a ban appeal',
+  },
+  appeal: {
+    id: 'appeals',
+    heading: 'ban appeal',
+    subtitle: 'appeal a ban from the yopi discord.',
+    otherPath: '/apply',
+    otherLabel: 'want to join the team? apply for mod',
+  },
+};
 
 const LOOKUP_FEEDBACK = {
   not_found: {
@@ -54,9 +72,8 @@ const LOOKUP_FEEDBACK = {
   },
 } as const;
 
-export function FormsPortal() {
+export function FormsPortal({ mode }: { mode: FormMode }) {
   const baseId = useId();
-  const [activeTab, setActiveTab] = useState<FormTab>('mod');
   const [modValues, setModValues] = useState<ModFormValues>(INITIAL_MOD_VALUES);
   const [appealValues, setAppealValues] = useState<AppealFormValues>(INITIAL_APPEAL_VALUES);
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -91,9 +108,10 @@ export function FormsPortal() {
     };
   }, []);
 
+  const page = PAGE_COPY[mode];
   const serverName = siteConfig.server.name.toLowerCase();
   const activeEndpointUrl = (
-    activeTab === 'mod'
+    mode === 'mod'
       ? siteConfig.webhooks.modApplicationUrl
       : siteConfig.webhooks.banAppealUrl
   ).trim();
@@ -107,17 +125,6 @@ export function FormsPortal() {
         : submission.customBotPayload;
     return JSON.stringify(payload, null, 2);
   }, [submission, previewFormat]);
-
-  const handleTabChange = (nextTab: FormTab) => {
-    if (nextTab === activeTab) return;
-    setActiveTab(nextTab);
-    setErrors({});
-    setSubmitError(null);
-    setSubmission(null);
-    setShowJsonPreview(false);
-    setShowIdHelper(false);
-    setCopiedJson(false);
-  };
 
   const clearFieldError = (field: string) => {
     if (errors[field]) {
@@ -136,7 +143,7 @@ export function FormsPortal() {
     setSubmitError(null);
 
     const validationErrors =
-      activeTab === 'mod' ? validateModForm(modValues) : validateAppealForm(appealValues);
+      mode === 'mod' ? validateModForm(modValues) : validateAppealForm(appealValues);
 
     if (Object.keys(validationErrors).length > 0) {
       setErrors(validationErrors);
@@ -146,7 +153,7 @@ export function FormsPortal() {
     setErrors({});
     const submittedAt = new Date().toISOString();
     const rawHandle =
-      activeTab === 'mod' ? modValues.discordUsername : appealValues.discordUsername;
+      mode === 'mod' ? modValues.discordUsername : appealValues.discordUsername;
     const cleanHandle = normalizeDiscordHandle(rawHandle);
     let resolvedUserId = '';
 
@@ -169,7 +176,7 @@ export function FormsPortal() {
     }
 
     const { customBotPayload, discordWebhookPayload } = buildPayloads(
-      activeTab,
+      mode,
       modValues,
       appealValues,
       submittedAt,
@@ -179,7 +186,7 @@ export function FormsPortal() {
     if (!isEndpointConfigured) {
       setPreviewFormat(siteConfig.webhooks.format);
       setSubmission({
-        tab: activeTab,
+        form: mode,
         mode: 'preview',
         submittedAt,
         customBotPayload,
@@ -222,7 +229,7 @@ export function FormsPortal() {
 
       setPreviewFormat(siteConfig.webhooks.format);
       setSubmission({
-        tab: activeTab,
+        form: mode,
         mode: 'live',
         submittedAt,
         customBotPayload,
@@ -231,7 +238,7 @@ export function FormsPortal() {
       setShowJsonPreview(false);
       setCooldownLeft(COOLDOWN_SECONDS);
 
-      if (activeTab === 'mod') {
+      if (mode === 'mod') {
         setModValues(INITIAL_MOD_VALUES);
       } else {
         setAppealValues(INITIAL_APPEAL_VALUES);
@@ -272,21 +279,20 @@ export function FormsPortal() {
     setCopiedJson(false);
   };
 
-  const tabIdMod = `${baseId}-tab-mod`;
-  const tabIdAppeal = `${baseId}-tab-appeal`;
-  const panelIdMod = `${baseId}-panel-mod`;
-  const panelIdAppeal = `${baseId}-panel-appeal`;
   const idHelperPanelId = `${baseId}-userid-helper`;
 
   return (
-    <section id="apply" className="section" aria-labelledby={`${baseId}-heading`}>
+    <section id={page.id} className="section" aria-labelledby={`${baseId}-heading`}>
       <div className="container">
         <div className="section-header-row">
           <div className="section-header" style={{ marginBottom: 0 }}>
             <h2 id={`${baseId}-heading`} className="section-title">
-              apply
+              {page.heading}
             </h2>
-            <p className="section-subtitle">mod applications and ban appeals.</p>
+            <p className="section-subtitle">{page.subtitle}</p>
+            <Link to={page.otherPath} className="forms-cross-link">
+              {page.otherLabel}
+            </Link>
           </div>
 
           <span className={`pill ${isEndpointConfigured ? 'pill-yellow' : 'pill-fish'}`}>
@@ -301,39 +307,7 @@ export function FormsPortal() {
         <div className="forms-layout">
           {/* main form card */}
           <div className="card forms-main-card">
-            <div className="forms-tabs" role="tablist" aria-label="forms">
-              <button
-                id={tabIdMod}
-                type="button"
-                role="tab"
-                aria-selected={activeTab === 'mod'}
-                aria-controls={panelIdMod}
-                className={`forms-tab ${activeTab === 'mod' ? 'forms-tab-active' : ''}`}
-                onClick={() => handleTabChange('mod')}
-              >
-                <ShieldCheck size={17} className="forms-tab-icon-mod" aria-hidden="true" />
-                <span>mod application</span>
-              </button>
-
-              <button
-                id={tabIdAppeal}
-                type="button"
-                role="tab"
-                aria-selected={activeTab === 'appeal'}
-                aria-controls={panelIdAppeal}
-                className={`forms-tab ${activeTab === 'appeal' ? 'forms-tab-active' : ''}`}
-                onClick={() => handleTabChange('appeal')}
-              >
-                <Scale size={17} className="forms-tab-icon-appeal" aria-hidden="true" />
-                <span>ban appeal</span>
-              </button>
-            </div>
-
-            <div
-              id={activeTab === 'mod' ? panelIdMod : panelIdAppeal}
-              role="tabpanel"
-              aria-labelledby={activeTab === 'mod' ? tabIdMod : tabIdAppeal}
-            >
+            <div>
               {submitError && (
                 <div className="forms-alert-error" role="alert">
                   <AlertCircle size={18} className="forms-alert-error-icon" aria-hidden="true" />
@@ -371,7 +345,7 @@ export function FormsPortal() {
                     <div>
                       <h3 className="forms-result-title">
                         {submission.mode === 'live'
-                          ? submission.tab === 'mod'
+                          ? submission.form === 'mod'
                             ? 'mod application sent.'
                             : 'ban appeal sent.'
                           : 'validated & ready for your bot.'}
@@ -487,10 +461,10 @@ export function FormsPortal() {
                 </div>
               ) : (
                 <form className="forms-fields" onSubmit={handleSubmit} noValidate>
-                                    {/* shared identity row */}
+                  {/* shared identity row */}
                   <div className="field">
                     <div className="forms-label-row">
-                      <label htmlFor={`${baseId}-${activeTab}-handle`} className="label">
+                      <label htmlFor={`${baseId}-${mode}-handle`} className="label">
                         discord username or discord id{' '}
                         <span className="forms-required-mark" aria-hidden="true">
                           *
@@ -508,7 +482,7 @@ export function FormsPortal() {
                       </button>
                     </div>
                     <input
-                      id={`${baseId}-${activeTab}-handle`}
+                      id={`${baseId}-${mode}-handle`}
                       name="discordHandle"
                       type="text"
                       autoComplete="off"
@@ -516,14 +490,14 @@ export function FormsPortal() {
                       placeholder="username or 17–20 digit id"
                       className={`input ${errors.discordUsername ? 'input-error' : ''}`}
                       value={
-                        activeTab === 'mod'
+                        mode === 'mod'
                           ? modValues.discordUsername
                           : appealValues.discordUsername
                       }
                       onChange={(e) => {
                         const val = e.target.value;
                         clearFieldError('discordUsername');
-                        if (activeTab === 'mod') {
+                        if (mode === 'mod') {
                           setModValues((prev) => ({ ...prev, discordUsername: val }));
                         } else {
                           setAppealValues((prev) => ({ ...prev, discordUsername: val }));
@@ -533,20 +507,20 @@ export function FormsPortal() {
                       aria-invalid={Boolean(errors.discordUsername)}
                       aria-describedby={
                         errors.discordUsername
-                          ? `${baseId}-${activeTab}-handle-err`
-                          : `${baseId}-${activeTab}-handle-hint`
+                          ? `${baseId}-${mode}-handle-err`
+                          : `${baseId}-${mode}-handle-hint`
                       }
                     />
                     {errors.discordUsername ? (
                       <span
-                        id={`${baseId}-${activeTab}-handle-err`}
+                        id={`${baseId}-${mode}-handle-err`}
                         className="field-error"
                         role="alert"
                       >
                         {errors.discordUsername}
                       </span>
                     ) : (
-                      <span id={`${baseId}-${activeTab}-handle-hint`} className="field-hint">
+                      <span id={`${baseId}-${mode}-handle-hint`} className="field-hint">
                         a username works for yopi discord members. an id always works.
                       </span>
                     )}
@@ -573,7 +547,7 @@ export function FormsPortal() {
                     </div>
                   )}
 
-{activeTab === 'mod' ? (
+                  {mode === 'mod' ? (
                     <>
                       <div className="forms-grid-2">
                         <div className="field">
@@ -874,7 +848,7 @@ export function FormsPortal() {
                     <div className="forms-actions">
                       <button
                         type="submit"
-                        className={`btn ${activeTab === 'mod' ? 'btn-primary' : 'btn-brown'}`}
+                        className={`btn ${mode === 'mod' ? 'btn-primary' : 'btn-brown'}`}
                         disabled={isSubmitting || cooldownLeft > 0}
                       >
                         {isSubmitting ? (
@@ -888,7 +862,7 @@ export function FormsPortal() {
                           <>
                             <Send size={15} aria-hidden="true" />
                             <span>
-                              {activeTab === 'mod'
+                              {mode === 'mod'
                                 ? 'submit mod application'
                                 : 'submit ban appeal'}
                             </span>

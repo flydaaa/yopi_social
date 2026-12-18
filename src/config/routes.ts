@@ -33,9 +33,15 @@ export const SITE_ROUTES: SiteRoute[] = [
   },
   {
     path: '/apply',
-    label: 'apply',
-    title: 'apply · yopi',
-    description: 'apply for mod or appeal a ban on the yopi discord.',
+    label: 'apply for mod',
+    title: 'mod application · yopi',
+    description: 'apply for mod on the yopi discord.',
+  },
+  {
+    path: '/appeals',
+    label: 'appeals',
+    title: 'ban appeal · yopi',
+    description: 'appeal a ban from the yopi discord.',
   },
   {
     path: '/rules',

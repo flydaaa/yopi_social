@@ -214,7 +214,7 @@ export function PortalHero() {
               </a>
 
               <Link to="/apply" className="btn btn-secondary btn-lg">
-                apply
+                apply for mod
                 <ArrowRight size={15} aria-hidden="true" />
               </Link>
             </div>

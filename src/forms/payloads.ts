@@ -4,7 +4,7 @@ import type {
   AppealFormValues,
   CustomBotPayload,
   DiscordWebhookPayload,
-  FormTab,
+  FormMode,
   ModFormValues,
 } from './types';
 
@@ -31,7 +31,7 @@ function readHandle(
 }
 
 export function buildPayloads(
-  tab: FormTab,
+  form: FormMode,
   modValues: ModFormValues,
   appealValues: AppealFormValues,
   submittedAt: string,
@@ -39,7 +39,7 @@ export function buildPayloads(
 ): { customBotPayload: CustomBotPayload; discordWebhookPayload: DiscordWebhookPayload } {
   const serverName = siteConfig.server.name.toLowerCase();
 
-  if (tab === 'mod') {
+  if (form === 'mod') {
     const { handle, userId } = readHandle(modValues.discordUsername, resolvedUserId);
     const ageTimezone = modValues.ageTimezone.trim();
     const availability = modValues.weeklyAvailability.trim();

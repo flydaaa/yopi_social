@@ -1,4 +1,4 @@
-export type FormTab = 'mod' | 'appeal';
+export type FormMode = 'mod' | 'appeal';
 
 export interface ModFormValues {
   /** discord username, or a 17-20 digit user id */
@@ -52,7 +52,7 @@ export interface DiscordWebhookPayload {
 }
 
 export interface SubmissionSnapshot {
-  tab: FormTab;
+  form: FormMode;
   mode: 'live' | 'preview';
   submittedAt: string;
   customBotPayload: CustomBotPayload;

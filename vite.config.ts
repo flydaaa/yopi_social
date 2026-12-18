@@ -16,6 +16,7 @@ export default defineConfig({
         giveaways: page('./giveaways/index.html'),
         events: page('./events/index.html'),
         apply: page('./apply/index.html'),
+        appeals: page('./appeals/index.html'),
         rules: page('./rules/index.html'),
         team: page('./team/index.html'),
       },

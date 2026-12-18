@@ -16,57 +16,18 @@
   padding: 28px;
 }
 
-/* Segmented Tab Switcher */
-.forms-tabs {
-  display: inline-grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
-  padding: 5px;
-  border-radius: var(--radius-md);
-  background-color: var(--bg-subtle);
-  border: 1px solid var(--border);
-  width: 100%;
-  margin-bottom: 24px;
-}
-
-.forms-tab {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 11px 16px;
-  border-radius: calc(var(--radius-md) - 4px);
-  border: 1px solid transparent;
-  background-color: transparent;
-  color: var(--text-secondary);
-  font-size: 0.92rem;
+.forms-cross-link {
+  align-self: flex-start;
+  font-size: 0.87rem;
   font-weight: 600;
-  cursor: pointer;
-  transition:
-    background-color var(--transition-fast),
-    color var(--transition-fast),
-    border-color var(--transition-fast),
-    box-shadow var(--transition-fast);
-}
-
-.forms-tab:hover:not(.forms-tab-active) {
-  color: var(--text-primary);
-  background-color: var(--bg-warm);
-}
-
-.forms-tab-active {
-  background-color: var(--bg-surface);
-  color: var(--text-primary);
-  border-color: var(--border);
-  box-shadow: var(--shadow-xs);
-}
-
-.forms-tab-icon-mod {
-  color: var(--accent-yellow-hover);
-}
-
-.forms-tab-icon-appeal {
   color: var(--accent-brown);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  transition: color var(--transition-fast);
+}
+
+.forms-cross-link:hover {
+  color: var(--accent-brown-hover);
 }
 
 /* Form Intro Header inside Card */
@@ -870,18 +831,6 @@
 
   .forms-grid-2 {
     grid-template-columns: 1fr;
-  }
-
-  /* the two tabs fit side by side, even on a small phone */
-  .forms-tabs {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    margin-bottom: 18px;
-  }
-
-  .forms-tab {
-    padding: 9px 8px;
-    gap: 6px;
-    font-size: 0.84rem;
   }
 
   .forms-fields {

@@ -3,7 +3,7 @@
 the website for the **yopi** discord server: minecraft, giveaways, events, mod applications, ban appeals, rules and team.
 
 react 18 + typescript + vite 6 + react-router. no database. a small cloudflare worker serves the live discord data.
-one endless scroll, seven sections, one config file, deployed to github pages at **https://yopi.social**.
+one endless scroll, eight sections, one config file, deployed to github pages at **https://yopi.social**.
 
 ## run it locally
 
@@ -29,13 +29,14 @@ npm run preview   # serve the built files
 | `/minecraft/` | ip, version, how to join, gallery, mc rules |
 | `/giveaways/` | active giveaways and past winners |
 | `/events/` | events, filters, local times |
-| `/apply/` | mod application and ban appeal |
+| `/apply/` | mod application |
+| `/appeals/` | ban appeal |
 | `/rules/` | chat, voicechat and faq |
 | `/team/` | staff cards |
 
 every url is a real html file (`minecraft/index.html`, `apply/index.html`, ...) listed in `vite.config.ts`, so each one answers 200 with its own title and link preview. unknown urls get `public/404.html`.
 
-each url starts at its own section: `/` opens at home, `/apply/` opens at apply, and the seven sections stay on the page as one scroll. so no two addresses serve the same first screen, the wheel goes up and down from every section, and scrolling by hand updates the address to the section you are looking at. the menu and the edge arrows move you to another page.
+each url starts at its own section: `/` opens at home, `/apply/` opens at the mod application, `/appeals/` opens at the ban appeal, and the eight sections stay on the page as one scroll. so no two addresses serve the same first screen, the wheel goes up and down from every section, and scrolling by hand updates the address to the section you are looking at. the menu and the edge arrows move you to another page.
 
 when you add a page: add it to `SITE_ROUTES` in `src/config/routes.ts` (path, label, title, description), add its section to `SECTIONS` in `src/App.tsx`, add the folder with an `index.html`, and add it to the `input` list in `vite.config.ts`.
 
@@ -63,7 +64,7 @@ mojang numbers releases by year since 2026 (`26.1`, `26.2`, `26.3`, `26.4`), so 
 
 ## the forms
 
-two forms in `src/components/FormsPortal.tsx`: a **mod application** and a **ban appeal**.
+two forms in `src/components/FormsPortal.tsx`: a **mod application** on `/apply/` and a **ban appeal** on `/appeals/`. each page has a small link to the other form.
 
 both validate in the browser, build a payload, and post json to `siteConfig.webhooks` (the default endpoint is `FORMS_ENDPOINT` in `src/forms/endpoint.ts`, overridable with `VITE_FORMS_ENDPOINT`):
 

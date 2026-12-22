@@ -15,6 +15,7 @@ export default defineConfig({
         minecraft: page('./minecraft/index.html'),
         giveaways: page('./giveaways/index.html'),
         events: page('./events/index.html'),
+        santa: page('./santa/index.html'),
         apply: page('./apply/index.html'),
         appeals: page('./appeals/index.html'),
         rules: page('./rules/index.html'),

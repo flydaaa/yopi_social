@@ -26,9 +26,13 @@ export function ScrollSpy() {
       const blocks = Array.from(document.querySelectorAll<HTMLElement>('.page-block'));
       if (blocks.length === 0) return;
 
+      // a section lands just below the sticky nav (about 86px), and live data
+      // can push it a little lower on phones. the buffer keeps the landed
+      // section active instead of the one before it.
+      const activateAt = 150;
       let active = blocks[0];
       for (const block of blocks) {
-        if (block.getBoundingClientRect().top <= 96) {
+        if (block.getBoundingClientRect().top <= activateAt) {
           active = block;
         }
       }

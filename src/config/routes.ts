@@ -32,6 +32,12 @@ export const SITE_ROUTES: SiteRoute[] = [
     description: 'game nights, minecraft sessions and tournaments, in your own timezone.',
   },
   {
+    path: '/santa',
+    label: 'santa',
+    title: 'letters to santa · yopi',
+    description: 'tell santa what you want for christmas. limited time.',
+  },
+  {
     path: '/apply',
     label: 'apply for mod',
     title: 'mod application · yopi',

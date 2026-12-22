@@ -139,6 +139,11 @@ export interface WebhooksConfig {
   format: WebhookFormat;
 }
 
+export interface SantaConfig {
+  /** letters to santa close at this moment. update it each year to reopen. */
+  closesAt: string;
+}
+
 export interface ServerRule {
   id: string;
   number: string;
@@ -177,6 +182,7 @@ export interface SiteConfig {
   memberPerks: MemberPerk[];
   galleryItems: GalleryItem[];
   webhooks: WebhooksConfig;
+  santa: SantaConfig;
   rules: ServerRule[];
   rulesFooter: string;
   faq: FaqItem[];
@@ -278,6 +284,11 @@ export const siteConfig: SiteConfig = {
     modApplicationUrl: FORMS_ENDPOINT,
     banAppealUrl: FORMS_ENDPOINT,
     format: 'custom-bot',
+  },
+
+  santa: {
+    // 11:59 pm est on christmas day. keep in sync with SANTA_CLOSES_AT in worker/wrangler.toml.
+    closesAt: '2026-12-26T04:59:59Z',
   },
 
   rules: [

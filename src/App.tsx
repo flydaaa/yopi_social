@@ -10,6 +10,7 @@ import { PortalHero } from './components/PortalHero';
 import { MinecraftHub } from './components/MinecraftHub';
 import { GiveawaysSection } from './components/GiveawaysSection';
 import { EventsSchedule } from './components/EventsSchedule';
+import { SantaPortal } from './components/SantaPortal';
 import { FormsPortal } from './components/FormsPortal';
 import { RulesFaqStaff } from './components/RulesFaqStaff';
 import { SITE_ROUTES, blockId, normalizePath } from './config/routes';
@@ -18,7 +19,7 @@ import { clearScrollNav, isScrollNav } from './config/scrollNav';
 /**
  * the page is one long scroll from home to team. an address only picks where
  * you land, so the first screen is different for every address, and the wheel
- * goes both ways from every section. all eight stay on the page: taking the
+ * goes both ways from every section. all sections stay on the page: taking the
  * earlier ones away is what used to trap the page at the top after an arrow.
  */
 const SECTIONS = [
@@ -26,6 +27,7 @@ const SECTIONS = [
   { path: '/minecraft', node: <MinecraftHub /> },
   { path: '/giveaways', node: <GiveawaysSection /> },
   { path: '/events', node: <EventsSchedule /> },
+  { path: '/santa', node: <SantaPortal /> },
   { path: '/apply', node: <FormsPortal mode="mod" /> },
   { path: '/appeals', node: <FormsPortal mode="appeal" /> },
   { path: '/rules', node: <RulesFaqStaff show="rules" /> },

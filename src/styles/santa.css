@@ -1,0 +1,133 @@
+/* ============================================================================
+ * SantaPortal (#santa) — limited-time letters to santa
+ * Uses the shared design tokens plus a small festive red/green accent.
+ * ============================================================================ */
+
+.santa-section {
+  --santa-red: #b83a2e;
+  --santa-red-hover: #9d3026;
+  --santa-green: #346b47;
+  --santa-green-soft: #e4f1e7;
+  --text-on-santa: #fffdf6;
+}
+
+[data-theme='dark'] .santa-section {
+  --santa-red: #cf5e4d;
+  --santa-red-hover: #dd7262;
+  --santa-green: #6fb584;
+  --santa-green-soft: #1f2f25;
+  --text-on-santa: #1b110b;
+}
+
+.santa-eyebrow {
+  color: var(--santa-red);
+}
+
+.santa-header-pills {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.santa-pill-open {
+  background-color: var(--santa-green-soft);
+  color: var(--santa-green);
+  border-color: transparent;
+}
+
+.santa-main-card {
+  border-top: 3px solid var(--santa-red);
+}
+
+.santa-side-icon {
+  color: var(--santa-red);
+}
+
+.santa-submit {
+  background-color: var(--santa-red);
+  color: var(--text-on-santa);
+  border-color: transparent;
+  box-shadow: 0 2px 10px rgba(184, 58, 46, 0.22);
+}
+
+.santa-submit:hover:not(:disabled) {
+  background-color: var(--santa-red-hover);
+  box-shadow: 0 4px 16px rgba(184, 58, 46, 0.3);
+}
+
+.santa-wish-count {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.santa-wish-input {
+  min-height: 136px;
+}
+
+.santa-result-icon {
+  background-color: var(--santa-green-soft);
+  color: var(--santa-green);
+  border: 1px solid var(--santa-green);
+}
+
+.santa-result-icon-closed {
+  background-color: var(--accent-fish-soft);
+  color: var(--accent-fish);
+  border: 1px solid var(--border);
+}
+
+.santa-countdown {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.santa-countdown-unit {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 10px 4px;
+  border-radius: var(--radius-md);
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border);
+}
+
+.santa-countdown-num {
+  font-family: var(--font-mono);
+  font-size: 1.18rem;
+  font-weight: 700;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+
+.santa-countdown-key {
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.santa-countdown-note {
+  font-size: 0.82rem;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.santa-countdown-note .mono {
+  color: var(--text-primary);
+}
+
+.santa-countdown-closed {
+  font-size: 0.88rem;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+@media (max-width: 640px) {
+  .santa-countdown-num {
+    font-size: 1.05rem;
+  }
+}

@@ -18,3 +18,11 @@ TEAM_HANDLES = "manhwamc,.emogodism,dariushectorgorun,uraddicted."
 # optional, comma separated role ids that count as team
 # TEAM_ROLE_IDS = ""
 ALLOWED_ORIGINS = "https://yopi.social,https://www.yopi.social,http://127.0.0.1:5173,http://localhost:5173"
+# letters to santa (/santa). closes at 11:59 pm est on christmas day.
+# keep this in sync with siteConfig.santa.closesAt, and update both next year.
+SANTA_CLOSES_AT = "2026-12-26T04:59:59Z"
+# optional: post letters to a discord channel instead of dms. the bot needs
+# view channel + send messages there.
+# SANTA_CHANNEL_ID = ""
+# optional: comma separated discord user ids to dm. defaults to the server owner.
+# SANTA_RECIPIENT_IDS = ""

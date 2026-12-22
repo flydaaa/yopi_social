@@ -1,9 +1,9 @@
 # yopi
 
-the website for the **yopi** discord server: minecraft, giveaways, events, mod applications, ban appeals, rules and team.
+the website for the **yopi** discord server: minecraft, giveaways, events, letters to santa, mod applications, ban appeals, rules and team.
 
 react 18 + typescript + vite 6 + react-router. no database. a small cloudflare worker serves the live discord data.
-one endless scroll, eight sections, one config file, deployed to github pages at **https://yopi.social**.
+one endless scroll, nine sections, one config file, deployed to github pages at **https://yopi.social**.
 
 ## run it locally
 
@@ -29,6 +29,7 @@ npm run preview   # serve the built files
 | `/minecraft/` | ip, version, how to join, gallery, mc rules |
 | `/giveaways/` | active giveaways and past winners |
 | `/events/` | events, filters, local times |
+| `/santa/` | letters to santa (limited time) |
 | `/apply/` | mod application |
 | `/appeals/` | ban appeal |
 | `/rules/` | chat, voicechat and faq |
@@ -36,7 +37,7 @@ npm run preview   # serve the built files
 
 every url is a real html file (`minecraft/index.html`, `apply/index.html`, ...) listed in `vite.config.ts`, so each one answers 200 with its own title and link preview. unknown urls get `public/404.html`.
 
-each url starts at its own section: `/` opens at home, `/apply/` opens at the mod application, `/appeals/` opens at the ban appeal, and the eight sections stay on the page as one scroll. so no two addresses serve the same first screen, the wheel goes up and down from every section, and scrolling by hand updates the address to the section you are looking at. the menu and the edge arrows move you to another page.
+each url starts at its own section: `/` opens at home, `/santa/` opens at letters to santa, `/apply/` opens at the mod application, `/appeals/` opens at the ban appeal, and the nine sections stay on the page as one scroll. so no two addresses serve the same first screen, the wheel goes up and down from every section, and scrolling by hand updates the address to the section you are looking at. the menu and the edge arrows move you to another page.
 
 when you add a page: add it to `SITE_ROUTES` in `src/config/routes.ts` (path, label, title, description), add its section to `SECTIONS` in `src/App.tsx`, add the folder with an `index.html`, and add it to the `input` list in `vite.config.ts`.
 
@@ -52,6 +53,7 @@ when you add a page: add it to `SITE_ROUTES` in `src/config/routes.ts` (path, la
 | `events` | event cards, category filters, timezone display |
 | `communityHighlights` / `memberPerks` / `galleryItems` | the community section (hidden while all three are empty) |
 | `webhooks` | form payload settings; the default endpoint is `FORMS_ENDPOINT` in `src/forms/endpoint.ts` |
+| `santa` | when letters to santa close (`closesAt`) |
 | `rules` / `rulesFooter` | server rules, grouped, with punishment pills |
 | `faq` | faq accordion (hidden while empty) |
 | `staffTeam` | team cards, avatars in `public/team/` |
@@ -103,6 +105,17 @@ npm run dev           # terminal 2 — restart it after editing .env.local
 
 submit the form in the page and the json shows up in terminal 1.
 
+### letters to santa
+
+`/santa/` is a limited-time form for christmas. the visitor gives their discord username or id and a wish. the page closes itself after `santa.closesAt` in `src/config/siteConfig.ts` (11:59 pm est on december 25) and shows a closed note. update that date and `SANTA_CLOSES_AT` in `worker/wrangler.toml` to reopen it next year.
+
+the page posts `{ "handle": "...", "wish": "..." }` to `POST https://yopi.yopisocial.workers.dev/santa` on the `yopi` worker. the worker looks up the username or member id in the yopi server (the sender must be a member) and sends the wish to discord with the `yopi-mc` bot:
+
+- if `SANTA_CHANNEL_ID` is set in `worker/wrangler.toml`, it posts to that channel (the bot needs view channel and send messages there).
+- otherwise it dms the user ids in `SANTA_RECIPIENT_IDS`, or the server owner when that list is empty.
+
+wishes are capped at 500 characters. each discord user can send one letter every 30 seconds, and each ip address one every 10 seconds. the worker answers `400 invalid_username | invalid_wish`, `403 forbidden_origin`, `404 not_found | not_found_id`, `410 santa_closed`, `429 too_many_letters`, `502 delivery_failed`, or `503 lookup_unavailable | santa_unavailable`.
+
 ## live discord data
 
 the home page shows a live online / total member count, and the team cards read names, usernames and avatars from discord.
@@ -111,6 +124,7 @@ both come from the `yopi` cloudflare worker in `worker/`:
 
 - `GET https://yopi.yopisocial.workers.dev/live` returns `{ online, total, offline, team, ... }`.
 - `GET https://yopi.yopisocial.workers.dev/resolve?username=<handle>` returns `{ ok: true, id, username }` for an exact server username. otherwise it answers `400 invalid_username`, `404 not_found`, or `503 lookup_unavailable`.
+- `POST https://yopi.yopisocial.workers.dev/santa` takes `{ handle, wish }` and sends a letters-to-santa embed to discord. see "letters to santa" above.
 - the count tries the bot count first, then falls back to the public invite `discord.gg/yopi`.
 - team profiles and username lookups need the bot token as the worker secret `DISCORD_BOT_TOKEN`:
 

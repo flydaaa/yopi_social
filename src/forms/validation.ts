@@ -10,7 +10,7 @@ const LEGACY_HANDLE_RE = /^([^#]+)#(\d{4})$/;
  * a valid id is anything 17-20 digits. a username is 2-32 characters
  * and may not contain spaces. legacy accounts may add a 4-digit tag.
  */
-function validateHandle(raw: string): string | null {
+export function validateHandle(raw: string): string | null {
   const value = normalizeDiscordHandle(raw);
 
   if (!value) return 'enter your discord username or id.';

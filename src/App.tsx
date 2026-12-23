@@ -10,6 +10,7 @@ import { PortalHero } from './components/PortalHero';
 import { MinecraftHub } from './components/MinecraftHub';
 import { GiveawaysSection } from './components/GiveawaysSection';
 import { EventsSchedule } from './components/EventsSchedule';
+import { NunPortal } from './components/NunPortal';
 import { SantaPortal } from './components/SantaPortal';
 import { FormsPortal } from './components/FormsPortal';
 import { RulesFaqStaff } from './components/RulesFaqStaff';
@@ -27,6 +28,7 @@ const SECTIONS = [
   { path: '/minecraft', node: <MinecraftHub /> },
   { path: '/giveaways', node: <GiveawaysSection /> },
   { path: '/events', node: <EventsSchedule /> },
+  { path: '/nun', node: <NunPortal /> },
   { path: '/santa', node: <SantaPortal /> },
   { path: '/apply', node: <FormsPortal mode="mod" /> },
   { path: '/appeals', node: <FormsPortal mode="appeal" /> },

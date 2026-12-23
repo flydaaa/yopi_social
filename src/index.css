@@ -607,15 +607,16 @@ ol {
 .nav-links {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
 }
 
 .nav-link {
   font-size: 0.89rem;
   font-weight: 500;
   color: var(--text-secondary);
-  padding: 8px 12px;
+  padding: 8px 10px;
   border-radius: 10px;
+  white-space: nowrap;
   transition: color var(--transition-fast), background-color var(--transition-fast);
 }
 
@@ -651,6 +652,10 @@ ol {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  max-height: calc(100vh - var(--nav-height));
+  max-height: calc(100dvh - var(--nav-height));
+  overflow-y: auto;
+  overscroll-behavior: contain;
   animation: fadeUp 180ms ease-out;
 }
 
@@ -745,7 +750,7 @@ ol {
 
 /* ---------- Responsive ---------- */
 
-@media (max-width: 1000px) {
+@media (max-width: 1120px) {
   .nav-links {
     display: none;
   }

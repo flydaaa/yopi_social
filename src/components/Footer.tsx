@@ -45,6 +45,7 @@ export function Footer() {
               <li><Link to="/minecraft" className="footer-link">minecraft</Link></li>
               <li><Link to="/giveaways" className="footer-link">giveaways</Link></li>
               <li><Link to="/events" className="footer-link">events</Link></li>
+              <li><Link to="/nun" className="footer-link">nun · custom status</Link></li>
               <li><Link to="/santa" className="footer-link">letters to santa</Link></li>
             </ul>
           </div>

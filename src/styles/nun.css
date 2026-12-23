@@ -1,0 +1,541 @@
+/* ============================================================================
+ * NunPortal (#nun) — custom discord status promo
+ * Uses the shared design tokens. The profile preview keeps nun's dark look
+ * in both themes, like a discord profile card.
+ * ============================================================================ */
+
+.nun-eyebrow-icon {
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1px solid var(--border-strong);
+  background-color: var(--bg-surface);
+}
+
+.nun-header-pills {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.nun-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
+  gap: 28px;
+  align-items: start;
+}
+
+.nun-main {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+
+.nun-perks-card {
+  border-top: 3px solid var(--accent-yellow);
+}
+
+.nun-card-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+  font-size: 1.04rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--text-primary);
+}
+
+.nun-card-title svg {
+  color: var(--accent-brown);
+  flex-shrink: 0;
+}
+
+.nun-perk-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 16px;
+}
+
+.nun-perk {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  min-width: 0;
+}
+
+.nun-perk-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background-color: var(--accent-yellow-soft);
+  color: var(--accent-brown);
+  border: 1px solid var(--border);
+}
+
+.nun-perk-title {
+  font-size: 0.9rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.35;
+  color: var(--text-primary);
+}
+
+.nun-perk-desc {
+  margin-top: 2px;
+  font-size: 0.82rem;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.nun-perks-note {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  font-size: 0.82rem;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+.nun-cta-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.nun-safety-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 0.83rem;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+.nun-safety-line svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--accent-brown);
+}
+
+/* ---------- discord profile preview ---------- */
+
+.nun-preview-figure {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.nun-preview {
+  --np-panel: #1e1f24;
+  --np-card: #141519;
+  --np-chip: #2b2d34;
+  --np-btn: #3b3d45;
+  --np-text: #f2f3f5;
+  --np-muted: #b5bac1;
+  --np-dim: #8f949e;
+  --np-green: #3ba55d;
+  --np-border: rgba(255, 255, 255, 0.07);
+  width: 100%;
+  max-width: 420px;
+  padding: 12px;
+  border-radius: 26px;
+  background: linear-gradient(165deg, #2a1e17 0%, #120d0b 58%);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-md), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  color: var(--np-text);
+}
+
+[data-theme='dark'] .nun-preview {
+  border-color: #4a3729;
+}
+
+.nun-preview-panel {
+  border-radius: 18px;
+  overflow: hidden;
+  background-color: var(--np-panel);
+  border: 1px solid var(--np-border);
+}
+
+.nun-preview-banner {
+  height: 92px;
+  background:
+    radial-gradient(90% 150% at 88% 0%, rgba(255, 255, 255, 0.24) 0%, transparent 52%),
+    linear-gradient(120deg, #7d6bf2 0%, #5645cc 48%, #2f2877 100%);
+}
+
+.nun-preview-body {
+  padding: 0 16px 16px;
+}
+
+.nun-preview-avatar-wrap {
+  position: relative;
+  width: 72px;
+  height: 72px;
+  margin-top: -34px;
+}
+
+.nun-preview-avatar {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 5px solid var(--np-panel);
+  background-color: #15110f;
+}
+
+.nun-preview-dot {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background-color: var(--np-green);
+  border: 3px solid var(--np-panel);
+}
+
+.nun-preview-user {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  margin-top: 8px;
+}
+
+.nun-preview-name {
+  font-size: 1.32rem;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+  color: var(--np-text);
+}
+
+.nun-preview-handle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8rem;
+  color: var(--np-muted);
+}
+
+.nun-preview-handle-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background-color: var(--np-green);
+}
+
+.nun-preview-tags {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 9px;
+}
+
+.nun-preview-tags span {
+  padding: 4px 8px;
+  border-radius: 6px;
+  background-color: var(--np-chip);
+  color: #c9cdd4;
+  font-size: 0.7rem;
+  font-weight: 600;
+  line-height: 1.15;
+}
+
+.nun-preview-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 14px;
+  background-color: var(--np-card);
+  border: 1px solid var(--np-border);
+}
+
+.nun-preview-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.nun-preview-playing {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--np-text);
+}
+
+.nun-preview-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--np-text);
+}
+
+.nun-preview-brand img {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.nun-preview-card-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+}
+
+.nun-preview-thumb {
+  width: 64px;
+  height: 64px;
+  border-radius: 10px;
+  object-fit: cover;
+  flex-shrink: 0;
+  border: 1px solid var(--np-border);
+}
+
+.nun-preview-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1;
+}
+
+.nun-preview-card-title,
+.nun-preview-card-line {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.nun-preview-card-title {
+  font-size: 0.92rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  line-height: 1.4;
+  color: var(--np-text);
+}
+
+.nun-preview-card-line {
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: var(--np-muted);
+}
+
+.nun-preview-card-sub {
+  font-size: 0.72rem;
+  color: var(--np-dim);
+}
+
+.nun-preview-timer {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  color: var(--np-green);
+}
+
+.nun-preview-buttons {
+  display: grid;
+  gap: 6px;
+}
+
+.nun-preview-buttons span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 33px;
+  border-radius: 8px;
+  background-color: var(--np-btn);
+  color: var(--np-text);
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.nun-preview-caption {
+  max-width: 420px;
+  text-align: center;
+  font-size: 0.8rem;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+/* ---------- steps + fineprint ---------- */
+
+.nun-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 24px;
+}
+
+.nun-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 18px;
+}
+
+.nun-step-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  min-width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background-color: var(--accent-yellow-soft);
+  border: 1px solid var(--border-strong);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+.nun-step-title {
+  font-size: 0.93rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.4;
+  color: var(--text-primary);
+}
+
+.nun-step-desc {
+  margin-top: 3px;
+  font-size: 0.83rem;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+.nun-fineprint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 24px;
+  margin-top: 22px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.nun-fineprint-text {
+  max-width: 620px;
+  font-size: 0.83rem;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+.nun-inline-link {
+  font-weight: 600;
+  color: var(--accent-brown);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  transition: color var(--transition-fast);
+}
+
+.nun-inline-link:hover {
+  color: var(--accent-brown-hover);
+}
+
+.nun-fineprint-links {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
+.nun-text-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--accent-brown);
+  transition: color var(--transition-fast), gap var(--transition-fast);
+}
+
+.nun-text-link:hover {
+  color: var(--accent-brown-hover);
+  gap: 7px;
+}
+
+@media (max-width: 960px) {
+  .nun-layout {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+
+  .nun-preview-figure {
+    order: -1;
+  }
+
+  .nun-steps {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+}
+
+@media (max-width: 640px) {
+  .nun-perk-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .nun-preview {
+    padding: 9px;
+    border-radius: 22px;
+  }
+
+  .nun-preview-panel {
+    border-radius: 15px;
+  }
+
+  .nun-preview-banner {
+    height: 76px;
+  }
+
+  .nun-preview-avatar-wrap,
+  .nun-preview-avatar {
+    width: 64px;
+    height: 64px;
+  }
+
+  .nun-preview-avatar-wrap {
+    margin-top: -30px;
+  }
+
+  .nun-cta-row .btn {
+    flex: 1 1 100%;
+  }
+
+  .nun-step {
+    padding: 14px 16px;
+  }
+
+  .nun-section .section-header-row {
+    margin-bottom: 20px;
+  }
+}

@@ -32,6 +32,13 @@ export const SITE_ROUTES: SiteRoute[] = [
     description: 'game nights, minecraft sessions and tournaments, in your own timezone.',
   },
   {
+    path: '/nun',
+    label: 'nun',
+    title: 'nun · custom discord status · yopi',
+    description:
+      'make your own custom discord status with nun — a presence card with a title, lines, pictures, a timer and buttons. free.',
+  },
+  {
     path: '/santa',
     label: 'santa',
     title: 'letters to santa · yopi',

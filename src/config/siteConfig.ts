@@ -144,6 +144,15 @@ export interface SantaConfig {
   closesAt: string;
 }
 
+export interface NunConfig {
+  /** the nun app — custom discord status cards built by the /yopi people. */
+  url: string;
+  statusUrl: string;
+  howUrl: string;
+  faqUrl: string;
+  reportUrl: string;
+}
+
 export interface ServerRule {
   id: string;
   number: string;
@@ -183,6 +192,7 @@ export interface SiteConfig {
   galleryItems: GalleryItem[];
   webhooks: WebhooksConfig;
   santa: SantaConfig;
+  nun: NunConfig;
   rules: ServerRule[];
   rulesFooter: string;
   faq: FaqItem[];
@@ -289,6 +299,14 @@ export const siteConfig: SiteConfig = {
   santa: {
     // 11:59 pm est on christmas day. keep in sync with SANTA_CLOSES_AT in worker/wrangler.toml.
     closesAt: '2026-12-26T04:59:59Z',
+  },
+
+  nun: {
+    url: 'https://nun.nl0.net/',
+    statusUrl: 'https://nun.nl0.net/status',
+    howUrl: 'https://nun.nl0.net/how',
+    faqUrl: 'https://nun.nl0.net/faq',
+    reportUrl: 'https://nun.nl0.net/report',
   },
 
   rules: [

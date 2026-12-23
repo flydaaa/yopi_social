@@ -6,6 +6,7 @@ import {
   Calendar,
   Check,
   Copy,
+  ExternalLink,
   Gift,
   Pickaxe,
 } from 'lucide-react';
@@ -423,6 +424,49 @@ export function PortalHero() {
             </div>
           </article>
         </div>
+
+        {/* nun — custom discord status promo */}
+        <article
+          className="card nun-home-banner"
+          onClick={(event) => openCard(event, '/nun')}
+        >
+          <div className="nun-home-banner-main">
+            <img
+              src="/nun-icon.png"
+              alt=""
+              className="nun-home-banner-icon"
+              width={52}
+              height={52}
+              loading="lazy"
+              decoding="async"
+              aria-hidden="true"
+            />
+            <div className="nun-home-banner-copy">
+              <span className="nun-home-banner-eyebrow">nun · community project · free</span>
+              <h2 className="nun-home-banner-title">make your own custom discord status</h2>
+              <p className="nun-home-banner-desc">
+                build your own custom activity card for your discord profile: a title, two lines,
+                pictures, a timer and buttons. no download needed.
+              </p>
+            </div>
+          </div>
+          <div className="nun-home-banner-actions">
+            <a
+              href={siteConfig.nun.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn btn-primary"
+            >
+              open nun
+              <ExternalLink size={15} aria-hidden="true" />
+            </a>
+            <Link to="/nun" className="portal-jump-link">
+              see how it works
+              <ArrowRight size={14} aria-hidden="true" />
+            </Link>
+          </div>
+        </article>
+
         {server.promoImages.length > 0 && (
           <div className="portal-promo-grid">
             {server.promoImages.map((promo) => (

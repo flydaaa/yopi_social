@@ -21,6 +21,11 @@
     <priority>0.8</priority>
   </url>
   <url>
+    <loc>https://yopi.social/nun/</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
     <loc>https://yopi.social/santa/</loc>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>

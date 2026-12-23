@@ -1,9 +1,9 @@
 # yopi
 
-the website for the **yopi** discord server: minecraft, giveaways, events, letters to santa, mod applications, ban appeals, rules and team.
+the website for the **yopi** discord server: minecraft, giveaways, events, nun (custom discord status), letters to santa, mod applications, ban appeals, rules and team.
 
 react 18 + typescript + vite 6 + react-router. no database. a small cloudflare worker serves the live discord data.
-one endless scroll, nine sections, one config file, deployed to github pages at **https://yopi.social**.
+one endless scroll, ten sections, one config file, deployed to github pages at **https://yopi.social**.
 
 ## run it locally
 
@@ -29,6 +29,7 @@ npm run preview   # serve the built files
 | `/minecraft/` | ip, version, how to join, gallery, mc rules |
 | `/giveaways/` | active giveaways and past winners |
 | `/events/` | events, filters, local times |
+| `/nun/` | nun — build your own custom discord status (community project) |
 | `/santa/` | letters to santa (limited time) |
 | `/apply/` | mod application |
 | `/appeals/` | ban appeal |
@@ -37,7 +38,7 @@ npm run preview   # serve the built files
 
 every url is a real html file (`minecraft/index.html`, `apply/index.html`, ...) listed in `vite.config.ts`, so each one answers 200 with its own title and link preview. unknown urls get `public/404.html`.
 
-each url starts at its own section: `/` opens at home, `/santa/` opens at letters to santa, `/apply/` opens at the mod application, `/appeals/` opens at the ban appeal, and the nine sections stay on the page as one scroll. so no two addresses serve the same first screen, the wheel goes up and down from every section, and scrolling by hand updates the address to the section you are looking at. the menu and the edge arrows move you to another page.
+each url starts at its own section: `/` opens at home, `/nun/` opens at nun, `/santa/` opens at letters to santa, `/apply/` opens at the mod application, `/appeals/` opens at the ban appeal, and the ten sections stay on the page as one scroll. so no two addresses serve the same first screen, the wheel goes up and down from every section, and scrolling by hand updates the address to the section you are looking at. the menu and the edge arrows move you to another page.
 
 when you add a page: add it to `SITE_ROUTES` in `src/config/routes.ts` (path, label, title, description), add its section to `SECTIONS` in `src/App.tsx`, add the folder with an `index.html`, and add it to the `input` list in `vite.config.ts`.
 
@@ -54,11 +55,16 @@ when you add a page: add it to `SITE_ROUTES` in `src/config/routes.ts` (path, la
 | `communityHighlights` / `memberPerks` / `galleryItems` | the community section (hidden while all three are empty) |
 | `webhooks` | form payload settings; the default endpoint is `FORMS_ENDPOINT` in `src/forms/endpoint.ts` |
 | `santa` | when letters to santa close (`closesAt`) |
+| `nun` | links for the nun promo: app (`url`), status page, how it works, faq, report |
 | `rules` / `rulesFooter` | server rules, grouped, with punishment pills |
 | `faq` | faq accordion (hidden while empty) |
 | `staffTeam` | team cards, avatars in `public/team/` |
 
 empty arrays are fine. the page shows a tidy empty state instead of a broken grid.
+
+### nun
+
+`/nun/` promotes [nun](https://nun.nl0.net/), a free custom discord status app made by the people behind the nun bot and the /yopi community. it is a plain promo section: the buttons and links use `siteConfig.nun` (`url`, `statusUrl`, `howUrl`, `faqUrl`, `reportUrl`), and the home page has a banner that opens the section. there is no form or worker endpoint for it.
 
 ### minecraft version
 
@@ -169,7 +175,7 @@ src/
   components/
     minecraft/artwork.tsx     feature icons + gallery svg art
     *.tsx                     one file per page section
-  styles/                     portal.css, community.css, forms.css
+  styles/                     portal.css, community.css, forms.css, santa.css, nun.css
 ```
 
 ## known issues

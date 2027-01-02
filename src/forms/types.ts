@@ -1,5 +1,19 @@
 export type FormMode = 'mod' | 'appeal';
 
+export const FIELD_LIMITS = {
+  ageTimezoneMax: 256,
+  weeklyAvailabilityMax: 256,
+  priorExperienceMax: 1000,
+  scenarioAnswerMin: 20,
+  scenarioAnswerMax: 1000,
+  motivationMin: 15,
+  motivationMax: 1000,
+  banDateMax: 256,
+  banReasonMax: 512,
+  appealExplanationMin: 20,
+  appealExplanationMax: 1000,
+} as const;
+
 export interface ModFormValues {
   /** discord username, or a 17-20 digit user id */
   discordUsername: string;

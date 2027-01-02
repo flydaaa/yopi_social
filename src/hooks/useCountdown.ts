@@ -53,10 +53,18 @@ export function useCountdown(targetIso: string): CountdownState {
   );
 
   useEffect(() => {
-    setCountdown(calculateCountdown(targetIso));
+    const initial = calculateCountdown(targetIso);
+    setCountdown(initial);
+    if (initial.isExpired) return;
+
     const timer = window.setInterval(() => {
-      setCountdown(calculateCountdown(targetIso));
+      const next = calculateCountdown(targetIso);
+      setCountdown(next);
+      if (next.isExpired) {
+        window.clearInterval(timer);
+      }
     }, 1000);
+
     return () => window.clearInterval(timer);
   }, [targetIso]);
 

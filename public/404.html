@@ -1,14 +1,54 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="light">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>404 — yopi</title>
     <meta name="robots" content="noindex" />
     <meta name="theme-color" content="#F2B649" />
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('yopi-theme');
+          if (saved === 'dark' || saved === 'light') {
+            document.documentElement.setAttribute('data-theme', saved);
+            if (saved === 'dark') {
+              var meta = document.querySelector('meta[name="theme-color"]');
+              if (meta) meta.setAttribute('content', '#18120E');
+            }
+          }
+        } catch (e) {}
+      })();
+    </script>
     <style>
-      :root {
+      :root,
+      [data-theme='light'] {
         color-scheme: light;
+        --bg-page: #fffdf6;
+        --bg-surface: #ffffff;
+        --border-strong: #dfc697;
+        --text-primary: #3a2010;
+        --text-secondary: #755844;
+        --text-muted: #9a7d68;
+        --accent-yellow: #f2b649;
+        --accent-yellow-hover: #e3a332;
+        --accent-brown: #b35c44;
+        --accent-fish: #7396b5;
+        --text-on-yellow: #2d180a;
+      }
+      [data-theme='dark'] {
+        color-scheme: dark;
+        --bg-page: #18120E;
+        --bg-surface: #221A14;
+        --border-strong: #56402F;
+        --text-primary: #FDF4E3;
+        --text-secondary: #C5AE98;
+        --text-muted: #937B66;
+        --accent-yellow: #F5C35B;
+        --accent-yellow-hover: #F9D27B;
+        --accent-brown: #E39077;
+        --accent-fish: #8FB3D4;
+        --text-on-yellow: #18120E;
       }
       * {
         box-sizing: border-box;
@@ -19,8 +59,8 @@
         display: grid;
         place-items: center;
         padding: 24px;
-        background: #fffdf6;
-        color: #3a2010;
+        background: var(--bg-page);
+        color: var(--text-primary);
         font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
       }
       main {
@@ -33,8 +73,8 @@
         height: 132px;
         object-fit: cover;
         border-radius: 20px;
-        border: 1px solid #dfc697;
-        background: #fff;
+        border: 1px solid var(--border-strong);
+        background: var(--bg-surface);
       }
       .code {
         margin: 22px 0 0;
@@ -42,7 +82,7 @@
         font-size: 0.78rem;
         letter-spacing: 0.14em;
         text-transform: uppercase;
-        color: #9a7d68;
+        color: var(--text-muted);
       }
       h1 {
         margin: 8px 0 0;
@@ -51,8 +91,12 @@
       }
       p {
         margin: 10px 0 0;
-        color: #755844;
+        color: var(--text-secondary);
         line-height: 1.6;
+      }
+      a:focus-visible {
+        outline: 2px solid var(--accent-yellow);
+        outline-offset: 2px;
       }
       a.button {
         display: inline-flex;
@@ -61,19 +105,19 @@
         margin-top: 22px;
         padding: 11px 18px;
         border-radius: 9999px;
-        background: #f2b649;
-        color: #2d180a;
+        background: var(--accent-yellow);
+        color: var(--text-on-yellow);
         font-weight: 700;
         text-decoration: none;
       }
       a.button:hover {
-        background: #e3a332;
+        background: var(--accent-yellow-hover);
       }
       a.plain {
         display: block;
         margin-top: 14px;
         font-size: 0.85rem;
-        color: #7396b5;
+        color: var(--accent-fish);
       }
     </style>
   </head>
@@ -83,7 +127,7 @@
       <p class="code">404</p>
       <h1>this page does not exist</h1>
       <p>the link may be old, or the address may have a typo. everything else is still here.</p>
-      <a class="button" href="https://yopi.social/">back to yopi.social</a>
+      <a class="button" href="/">back to yopi.social</a>
       <a class="plain" href="https://discord.gg/yopi">or join discord.gg/yopi</a>
     </main>
   </body>

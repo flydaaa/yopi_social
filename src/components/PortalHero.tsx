@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { siteConfig } from '../config/siteConfig';
 import { useCountdown } from '../hooks/useCountdown';
-import { copyText } from '../utils/clipboard';
+import { useCopyToast } from '../hooks/useCopyToast';
 import { getStatusPillStyle } from '../utils/statusPill';
 import { useLiveCommunity } from '../live/LiveCommunityProvider';
 import '../styles/portal.css';
@@ -59,17 +59,8 @@ export function PortalHero() {
   const navigate = useNavigate();
   const live = useLiveCommunity();
 
-  const [copiedIp, setCopiedIp] = useState(false);
-  const [toastMsg, setToastMsg] = useState<string | null>(null);
-  const timerRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (timerRef.current !== null) {
-        window.clearTimeout(timerRef.current);
-      }
-    };
-  }, []);
+  const { copiedKey, toastMsg, copy } = useCopyToast();
+  const copiedIp = copiedKey === 'java-ip';
 
   const nextEvent = useMemo(() => {
     if (events.length === 0) return null;
@@ -134,23 +125,14 @@ export function PortalHero() {
     navigate(path);
   };
 
-  const handleCopyIp = async () => {
+  const handleCopyIp = () => {
     if (!hasJavaIp) return;
-    const ok = await copyText(minecraft.javaIp);
-    if (ok) {
-      setCopiedIp(true);
-      setToastMsg(`copied ${minecraft.javaIp}`);
-    } else {
-      setToastMsg(`copy failed — select ${minecraft.javaIp} by hand`);
-    }
-
-    if (timerRef.current !== null) {
-      window.clearTimeout(timerRef.current);
-    }
-    timerRef.current = window.setTimeout(() => {
-      setCopiedIp(false);
-      setToastMsg(null);
-    }, 2400);
+    void copy(
+      'java-ip',
+      minecraft.javaIp,
+      `copied ${minecraft.javaIp}`,
+      `copy failed — select ${minecraft.javaIp} by hand`
+    );
   };
 
   return (
@@ -477,7 +459,14 @@ export function PortalHero() {
                 rel="noopener noreferrer"
                 className="portal-promo-card"
               >
-                <img src={promo.src} alt={promo.alt} loading="lazy" decoding="async" />
+                <img
+                  src={promo.src}
+                  alt={promo.alt}
+                  width={640}
+                  height={360}
+                  loading="lazy"
+                  decoding="async"
+                />
               </a>
             ))}
           </div>

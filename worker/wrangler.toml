@@ -4,6 +4,10 @@ compatibility_date = "2026-12-01"
 workers_dev = true
 preview_urls = false
 
+# Bind a custom domain/route (e.g., api.yopi.social) to enable Cloudflare
+# caches.default edge caching; caches.default is bypassed on *.workers.dev.
+# routes = [{ pattern = "api.yopi.social", custom_domain = true }]
+
 # set the bot token as a secret, never in this file:
 # npx wrangler secret put DISCORD_BOT_TOKEN --config worker/wrangler.toml
 

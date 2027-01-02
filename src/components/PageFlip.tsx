@@ -8,10 +8,14 @@ export function PageFlip() {
 
   const path = normalizePath(pathname);
   const index = SITE_ROUTES.findIndex((page) => page.path === path);
-  if (index === -1) return null;
+  const previous =
+    index === -1
+      ? null
+      : SITE_ROUTES[(index - 1 + SITE_ROUTES.length) % SITE_ROUTES.length];
+  const next =
+    index === -1 ? null : SITE_ROUTES[(index + 1) % SITE_ROUTES.length];
 
-  const previous = SITE_ROUTES[(index - 1 + SITE_ROUTES.length) % SITE_ROUTES.length];
-  const next = SITE_ROUTES[(index + 1) % SITE_ROUTES.length];
+  if (!previous || !next) return null;
 
   return (
     <>
@@ -20,7 +24,7 @@ export function PageFlip() {
         className="page-flip page-flip-prev"
         onClick={() => navigate(previous.path)}
         aria-label={`go to ${previous.label}`}
-        title={`${previous.label} (left)`}
+        title={`previous: ${previous.label}`}
       >
         <ChevronLeft size={22} aria-hidden="true" />
       </button>
@@ -29,7 +33,7 @@ export function PageFlip() {
         className="page-flip page-flip-next"
         onClick={() => navigate(next.path)}
         aria-label={`go to ${next.label}`}
-        title={`${next.label} (right)`}
+        title={`next: ${next.label}`}
       >
         <ChevronRight size={22} aria-hidden="true" />
       </button>

@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
@@ -12,8 +12,10 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { siteConfig } from '../config/siteConfig';
+import { useCooldown } from '../hooks/useCooldown';
 import { useCountdown } from '../hooks/useCountdown';
 import { LIVE_ENDPOINT } from '../live/community';
+import { isTimeoutError, postJsonWithTimeout } from '../forms/endpoint';
 import { HANDLE_FEEDBACK, normalizeDiscordHandle } from '../forms/handle';
 import { containsProfanity } from '../forms/profanity';
 import { validateHandle } from '../forms/validation';
@@ -80,19 +82,20 @@ export function SantaPortal() {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
   const [closedByServer, setClosedByServer] = useState(false);
-  const [cooldownLeft, setCooldownLeft] = useState(0);
+  const cooldown = useCooldown();
+  const formRef = useRef<HTMLFormElement | null>(null);
 
   const closesAt = siteConfig.santa.closesAt;
   const countdown = useCountdown(closesAt);
   const isClosed = countdown.isExpired || closedByServer;
 
-  useEffect(() => {
-    if (cooldownLeft <= 0) return;
-    const timer = window.setInterval(() => {
-      setCooldownLeft((prev) => (prev <= 1 ? 0 : prev - 1));
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [cooldownLeft]);
+  const focusFirstInvalid = () => {
+    requestAnimationFrame(() => {
+      const firstInvalid = formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+      firstInvalid?.focus();
+      firstInvalid?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+  };
 
   const clearFieldError = (field: string) => {
     if (errors[field]) {
@@ -106,13 +109,14 @@ export function SantaPortal() {
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (isSubmitting || cooldownLeft > 0 || isClosed) return;
+    if (isSubmitting || cooldown.isCoolingDown || isClosed) return;
 
     setSubmitError(null);
 
     const validationErrors = validateSantaForm(handle, wish);
     if (Object.keys(validationErrors).length > 0) {
       setErrors(validationErrors);
+      focusFirstInvalid();
       return;
     }
 
@@ -120,13 +124,9 @@ export function SantaPortal() {
     setIsSubmitting(true);
 
     try {
-      const response = await fetch(`${LIVE_ENDPOINT}/santa`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({
-          handle: normalizeDiscordHandle(handle),
-          wish: wish.trim(),
-        }),
+      const response = await postJsonWithTimeout(`${LIVE_ENDPOINT}/santa`, {
+        handle: normalizeDiscordHandle(handle),
+        wish: wish.trim(),
       });
 
       let data: SantaReply = {};
@@ -141,7 +141,7 @@ export function SantaPortal() {
         setHandle('');
         setWish('');
         setShowIdHelper(false);
-        setCooldownLeft(COOLDOWN_SECONDS);
+        cooldown.start(COOLDOWN_SECONDS);
         return;
       }
 
@@ -151,6 +151,7 @@ export function SantaPortal() {
         setErrors({ discordUsername: ID_FEEDBACK.field });
         setShowIdHelper(true);
         setSubmitError(ID_FEEDBACK.message);
+        focusFirstInvalid();
         return;
       }
 
@@ -160,12 +161,14 @@ export function SantaPortal() {
         setErrors({ discordUsername: HANDLE_FEEDBACK[key].field });
         setShowIdHelper(true);
         setSubmitError(HANDLE_FEEDBACK[key].message);
+        focusFirstInvalid();
         return;
       }
 
       if (code === 'invalid_wish') {
         setErrors({ wish: `enter a wish up to ${WISH_MAX_LENGTH} characters.` });
         setSubmitError('santa could not read that wish. check it and try again.');
+        focusFirstInvalid();
         return;
       }
 
@@ -194,8 +197,12 @@ export function SantaPortal() {
       }
 
       setSubmitError('could not send your letter to santa right now. try again in a minute.');
-    } catch {
-      setSubmitError('could not reach santa right now. check your connection and try again.');
+    } catch (err) {
+      if (isTimeoutError(err)) {
+        setSubmitError('santa took too long to answer. try again in a moment.');
+      } else {
+        setSubmitError('could not reach santa right now. check your connection and try again.');
+      }
     } finally {
       setIsSubmitting(false);
     }
@@ -303,7 +310,7 @@ export function SantaPortal() {
                   </div>
                 </div>
               ) : (
-                <form className="forms-fields" onSubmit={handleSubmit} noValidate>
+                <form ref={formRef} className="forms-fields" onSubmit={handleSubmit} noValidate>
                   <div className="field">
                     <div className="forms-label-row">
                       <label htmlFor={handleId} className="label">
@@ -414,8 +421,8 @@ export function SantaPortal() {
                   <div className="forms-footer">
                     <span className="forms-footer-note">
                       <Clock size={14} aria-hidden="true" />
-                      {cooldownLeft > 0
-                        ? `wait ${cooldownLeft}s before sending again.`
+                      {cooldown.isCoolingDown
+                        ? `wait ${cooldown.secondsLeft}s before sending again.`
                         : 'sent privately to santa.'}
                     </span>
 
@@ -423,15 +430,15 @@ export function SantaPortal() {
                       <button
                         type="submit"
                         className="btn santa-submit"
-                        disabled={isSubmitting || cooldownLeft > 0}
+                        disabled={isSubmitting || cooldown.isCoolingDown}
                       >
                         {isSubmitting ? (
                           <>
                             <Loader2 size={16} className="forms-spinner" aria-hidden="true" />
                             <span>sending…</span>
                           </>
-                        ) : cooldownLeft > 0 ? (
-                          <span>wait {cooldownLeft}s</span>
+                        ) : cooldown.isCoolingDown ? (
+                          <span>wait {cooldown.secondsLeft}s</span>
                         ) : (
                           <>
                             <Send size={15} aria-hidden="true" />

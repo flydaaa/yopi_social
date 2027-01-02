@@ -1,7 +1,8 @@
 import { useId, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { BookOpen, ChevronDown, HelpCircle, Users } from 'lucide-react';
+import { BookOpen, Check, ChevronDown, HelpCircle, Link2, Users } from 'lucide-react';
 import { siteConfig, type AccentTone, type ServerRule } from '../config/siteConfig';
+import { useCopyToast } from '../hooks/useCopyToast';
 import { useLiveCommunity } from '../live/LiveCommunityProvider';
 import { mergeStaffTeam } from '../live/community';
 
@@ -49,6 +50,7 @@ export function RulesFaqStaff({ show = 'all' }: RulesFaqStaffProps) {
   const baseId = useId();
   const [openFaqId, setOpenFaqId] = useState<string | null>(siteConfig.faq[0]?.id ?? null);
   const [failedAvatars, setFailedAvatars] = useState<Record<string, boolean>>({});
+  const { copiedKey, toastMsg, copy } = useCopyToast();
 
   const showRules = show === 'all' || show === 'rules';
   const showTeam = show === 'all' || show === 'team';
@@ -71,8 +73,15 @@ export function RulesFaqStaff({ show = 'all' }: RulesFaqStaffProps) {
     setOpenFaqId((current) => (current === id ? null : id));
   };
 
+  const sectionLabelProps =
+    show === 'rules'
+      ? { 'aria-labelledby': `${baseId}-rules-title` }
+      : show === 'team'
+        ? { 'aria-labelledby': `${baseId}-team-title` }
+        : { 'aria-label': 'server rules and team' };
+
   return (
-    <section id={`${baseId}-info`} className="section" aria-label="server rules and team">
+    <section id={`${baseId}-info`} className="section" {...sectionLabelProps}>
       <div className="container">
         <div className="info-stack">
           {showRules && (
@@ -132,21 +141,45 @@ export function RulesFaqStaff({ show = 'all' }: RulesFaqStaffProps) {
                           <ol className="rules-list">
                             {items.map((rule) => {
                               const punishment = rule.punishment?.trim();
+                              const isCopied = copiedKey === rule.id;
+                              const ruleUrl = `https://yopi.social/rules/#${rule.id}`;
                               return (
-                                <li key={rule.id} className="rules-row">
+                                <li key={rule.id} id={rule.id} className="rules-row">
                                   <div className="rules-row-main">
                                     <span className="rules-row-num" aria-hidden="true">
                                       {rule.number}.
                                     </span>
                                     <span className="rules-row-text">{rule.text}</span>
                                   </div>
-                                  {punishment && (
-                                    <span
-                                      className={`pill rules-punishment ${getPunishmentPillClass(punishment)}`}
+                                  <div className="rules-row-actions">
+                                    {punishment && (
+                                      <span
+                                        className={`pill rules-punishment ${getPunishmentPillClass(punishment)}`}
+                                      >
+                                        {punishment}
+                                      </span>
+                                    )}
+                                    <button
+                                      type="button"
+                                      className={`rule-anchor-btn${isCopied ? ' is-copied' : ''}`}
+                                      aria-label={`copy link to rule ${rule.number}`}
+                                      title={isCopied ? 'copied link' : 'copy link to rule'}
+                                      onClick={() =>
+                                        void copy(
+                                          rule.id,
+                                          ruleUrl,
+                                          `copied link to rule ${rule.number}`,
+                                          `copy failed — ${ruleUrl}`
+                                        )
+                                      }
                                     >
-                                      {punishment}
-                                    </span>
-                                  )}
+                                      {isCopied ? (
+                                        <Check size={14} aria-hidden="true" />
+                                      ) : (
+                                        <Link2 size={14} aria-hidden="true" />
+                                      )}
+                                    </button>
+                                  </div>
                                 </li>
                               );
                             })}
@@ -212,6 +245,11 @@ export function RulesFaqStaff({ show = 'all' }: RulesFaqStaffProps) {
                           </h3>
 
                           <div
+                            ref={(el) => {
+                              if (el) {
+                                (el as HTMLElement & { inert?: boolean }).inert = !isOpen;
+                              }
+                            }}
                             id={panelId}
                             role="region"
                             aria-labelledby={triggerId}
@@ -312,6 +350,13 @@ export function RulesFaqStaff({ show = 'all' }: RulesFaqStaffProps) {
           )}
         </div>
       </div>
+
+      {toastMsg && (
+        <div className="toast" role="status" aria-live="polite">
+          <Check size={16} aria-hidden="true" />
+          <span>{toastMsg}</span>
+        </div>
+      )}
     </section>
   );
 }

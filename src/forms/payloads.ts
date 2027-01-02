@@ -1,11 +1,12 @@
 import { siteConfig } from '../config/siteConfig';
 import { isDiscordId, normalizeDiscordHandle } from './handle';
-import type {
-  AppealFormValues,
-  CustomBotPayload,
-  DiscordWebhookPayload,
-  FormMode,
-  ModFormValues,
+import {
+  FIELD_LIMITS,
+  type AppealFormValues,
+  type CustomBotPayload,
+  type DiscordWebhookPayload,
+  type FormMode,
+  type ModFormValues,
 } from './types';
 
 const COLOR_WARM_YELLOW = 0xf2b649; // #F2B649
@@ -72,23 +73,33 @@ export function buildPayloads(
           color: COLOR_WARM_YELLOW,
           fields: [
             { name: 'discord username or id', value: truncateField(handle, 64), inline: true },
-            { name: 'age range / timezone', value: truncateField(ageTimezone, 256), inline: true },
+            {
+              name: 'age range / timezone',
+              value: truncateField(ageTimezone, FIELD_LIMITS.ageTimezoneMax),
+              inline: true,
+            },
             {
               name: 'weekly availability',
-              value: truncateField(availability || 'not specified', 256),
+              value: truncateField(
+                availability || 'not specified',
+                FIELD_LIMITS.weeklyAvailabilityMax
+              ),
               inline: true,
             },
             {
               name: 'prior moderation experience',
-              value: truncateField(priorExperience || 'none specified'),
+              value: truncateField(
+                priorExperience || 'none specified',
+                FIELD_LIMITS.priorExperienceMax
+              ),
             },
             {
               name: 'scenario: argument during a giveaway',
-              value: truncateField(scenarioAnswer),
+              value: truncateField(scenarioAnswer, FIELD_LIMITS.scenarioAnswerMax),
             },
             {
               name: `why moderate ${serverName}?`,
-              value: truncateField(motivation),
+              value: truncateField(motivation, FIELD_LIMITS.motivationMax),
             },
           ],
           footer: { text: `${serverName} · mod application` },
@@ -129,9 +140,16 @@ export function buildPayloads(
         color: COLOR_TERRACOTTA,
         fields: [
           { name: 'discord username or id', value: truncateField(handle, 64), inline: true },
-          { name: 'approximate ban date', value: truncateField(banDate, 256), inline: true },
-          { name: 'stated ban reason', value: truncateField(banReason, 512) },
-          { name: 'appeal explanation', value: truncateField(appealExplanation) },
+          {
+            name: 'approximate ban date',
+            value: truncateField(banDate, FIELD_LIMITS.banDateMax),
+            inline: true,
+          },
+          { name: 'stated ban reason', value: truncateField(banReason, FIELD_LIMITS.banReasonMax) },
+          {
+            name: 'appeal explanation',
+            value: truncateField(appealExplanation, FIELD_LIMITS.appealExplanationMax),
+          },
           {
             name: 'confirmed server rules',
             value: appealValues.agreedToRules ? 'yes' : 'not checked',

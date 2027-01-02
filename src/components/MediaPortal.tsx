@@ -13,7 +13,9 @@ import {
   Send,
   Sparkles,
 } from 'lucide-react';
+import { useCooldown } from '../hooks/useCooldown';
 import { LIVE_ENDPOINT } from '../live/community';
+import { isTimeoutError, postJsonWithTimeout } from '../forms/endpoint';
 import { HANDLE_FEEDBACK, normalizeDiscordHandle } from '../forms/handle';
 import { containsProfanity } from '../forms/profanity';
 import { validateHandle } from '../forms/validation';
@@ -164,17 +166,9 @@ export function MediaPortal() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
-  const [cooldownLeft, setCooldownLeft] = useState(0);
+  const cooldown = useCooldown();
   const resultRef = useRef<HTMLDivElement | null>(null);
   const alertRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (cooldownLeft <= 0) return;
-    const timer = window.setInterval(() => {
-      setCooldownLeft((prev) => (prev <= 1 ? 0 : prev - 1));
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [cooldownLeft]);
 
   // the form is tall, so bring the short result card into view when it replaces it
   useEffect(() => {
@@ -201,7 +195,7 @@ export function MediaPortal() {
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (isSubmitting || cooldownLeft > 0) return;
+    if (isSubmitting || cooldown.isCoolingDown) return;
 
     setSubmitError(null);
 
@@ -221,17 +215,13 @@ export function MediaPortal() {
     ];
 
     try {
-      const response = await fetch(`${LIVE_ENDPOINT}/media`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({
-          handle: normalizeDiscordHandle(values.discordUsername),
-          platforms,
-          tiktok: values.tiktok ? values.tiktokProfile.trim() : '',
-          instagram: values.instagram ? values.instagramProfile.trim() : '',
-          example: values.example.trim() ? withScheme(values.example) : '',
-          about: values.about.trim(),
-        }),
+      const response = await postJsonWithTimeout(`${LIVE_ENDPOINT}/media`, {
+        handle: normalizeDiscordHandle(values.discordUsername),
+        platforms,
+        tiktok: values.tiktok ? values.tiktokProfile.trim() : '',
+        instagram: values.instagram ? values.instagramProfile.trim() : '',
+        example: values.example.trim() ? withScheme(values.example) : '',
+        about: values.about.trim(),
       });
 
       let data: MediaReply = {};
@@ -245,7 +235,7 @@ export function MediaPortal() {
         setSent(true);
         setValues(INITIAL_VALUES);
         setShowIdHelper(false);
-        setCooldownLeft(COOLDOWN_SECONDS);
+        cooldown.start(COOLDOWN_SECONDS);
         return;
       }
 
@@ -294,8 +284,12 @@ export function MediaPortal() {
       }
 
       setSubmitError('could not send your application right now. try again in a minute.');
-    } catch {
-      setSubmitError('could not reach the media team right now. check your connection and try again.');
+    } catch (err) {
+      if (isTimeoutError(err)) {
+        setSubmitError('the media team took too long to answer. try again in a moment.');
+      } else {
+        setSubmitError('could not reach the media team right now. check your connection and try again.');
+      }
     } finally {
       setIsSubmitting(false);
     }
@@ -673,8 +667,8 @@ export function MediaPortal() {
                   <div className="forms-footer">
                     <span className="forms-footer-note">
                       <Clock size={14} aria-hidden="true" />
-                      {cooldownLeft > 0
-                        ? `wait ${cooldownLeft}s before sending again.`
+                      {cooldown.isCoolingDown
+                        ? `wait ${cooldown.secondsLeft}s before sending again.`
                         : 'sent privately to the media team.'}
                     </span>
 
@@ -682,15 +676,15 @@ export function MediaPortal() {
                       <button
                         type="submit"
                         className="btn btn-brown"
-                        disabled={isSubmitting || cooldownLeft > 0}
+                        disabled={isSubmitting || cooldown.isCoolingDown}
                       >
                         {isSubmitting ? (
                           <>
                             <Loader2 size={16} className="forms-spinner" aria-hidden="true" />
                             <span>sending…</span>
                           </>
-                        ) : cooldownLeft > 0 ? (
-                          <span>wait {cooldownLeft}s</span>
+                        ) : cooldown.isCoolingDown ? (
+                          <span>wait {cooldown.secondsLeft}s</span>
                         ) : (
                           <>
                             <Send size={15} aria-hidden="true" />

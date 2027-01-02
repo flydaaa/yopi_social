@@ -1,6 +1,30 @@
 import { Link } from 'react-router-dom';
 import { ExternalLink } from 'lucide-react';
+import { SITE_ROUTES, type SiteRoute } from '../config/routes';
 import { siteConfig } from '../config/siteConfig';
+
+const FOOTER_PAGE_PATHS = ['/', '/minecraft', '/giveaways', '/events', '/nun', '/santa'];
+const FOOTER_SERVER_PATHS = ['/apply', '/media', '/appeals', '/rules', '/team'];
+
+const FOOTER_LABEL_OVERRIDES: Partial<Record<string, string>> = {
+  '/nun': 'nun · custom status',
+  '/santa': 'letters to santa',
+  '/apply': 'mod application',
+  '/media': 'media team',
+  '/appeals': 'ban appeal',
+};
+
+function selectFooterRoutes(paths: string[]): Array<{ path: string; label: string }> {
+  const byPath = new Map<string, SiteRoute>(SITE_ROUTES.map((route) => [route.path, route]));
+  return paths.flatMap((path) => {
+    const route = byPath.get(path);
+    if (!route) return [];
+    return [{ path: route.path, label: FOOTER_LABEL_OVERRIDES[path] ?? route.label }];
+  });
+}
+
+const pageLinks = selectFooterRoutes(FOOTER_PAGE_PATHS);
+const serverLinks = selectFooterRoutes(FOOTER_SERVER_PATHS);
 
 export function Footer() {
   const year = new Date().getFullYear();
@@ -41,23 +65,26 @@ export function Footer() {
           <div>
             <h2 className="footer-heading">pages</h2>
             <ul className="footer-links">
-              <li><Link to="/" className="footer-link">home</Link></li>
-              <li><Link to="/minecraft" className="footer-link">minecraft</Link></li>
-              <li><Link to="/giveaways" className="footer-link">giveaways</Link></li>
-              <li><Link to="/events" className="footer-link">events</Link></li>
-              <li><Link to="/nun" className="footer-link">nun · custom status</Link></li>
-              <li><Link to="/santa" className="footer-link">letters to santa</Link></li>
+              {pageLinks.map((item) => (
+                <li key={item.path}>
+                  <Link to={item.path} className="footer-link">
+                    {item.label}
+                  </Link>
+                </li>
+              ))}
             </ul>
           </div>
 
           <div>
             <h2 className="footer-heading">server</h2>
             <ul className="footer-links">
-              <li><Link to="/apply" className="footer-link">mod application</Link></li>
-              <li><Link to="/media" className="footer-link">media team</Link></li>
-              <li><Link to="/appeals" className="footer-link">ban appeal</Link></li>
-              <li><Link to="/rules" className="footer-link">rules</Link></li>
-              <li><Link to="/team" className="footer-link">team</Link></li>
+              {serverLinks.map((item) => (
+                <li key={item.path}>
+                  <Link to={item.path} className="footer-link">
+                    {item.label}
+                  </Link>
+                </li>
+              ))}
               <li>
                 <a
                   href={siteConfig.server.inviteUrl}

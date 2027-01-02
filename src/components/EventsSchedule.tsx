@@ -4,6 +4,7 @@ import {
   Bell,
   BellRing,
   Calendar,
+  CalendarPlus,
   Check,
   Clock,
   Copy,
@@ -18,7 +19,7 @@ import {
   type EventCategory,
 } from '../config/siteConfig';
 import { useCountdown } from '../hooks/useCountdown';
-import { copyText } from '../utils/clipboard';
+import { useCopyToast } from '../hooks/useCopyToast';
 import '../styles/community.css';
 
 const INTERESTED_STORAGE_KEY = 'yopi-interested-events';
@@ -94,12 +95,93 @@ function loadInterestedIds(): string[] {
   }
 }
 
+function isValidEventDate(iso: string): boolean {
+  return !Number.isNaN(new Date(iso).getTime());
+}
+
+function escapeIcsText(value: string): string {
+  return value
+    .replace(/\\/g, '\\\\')
+    .replace(/\r\n|\r|\n/g, '\\n')
+    .replace(/,/g, '\\,')
+    .replace(/;/g, '\\;');
+}
+
+function formatIcsUtc(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return (
+    `${date.getUTCFullYear()}` +
+    `${pad(date.getUTCMonth() + 1)}` +
+    `${pad(date.getUTCDate())}T` +
+    `${pad(date.getUTCHours())}` +
+    `${pad(date.getUTCMinutes())}` +
+    `${pad(date.getUTCSeconds())}Z`
+  );
+}
+
+function downloadEventIcs(
+  event: CommunityEvent,
+  serverName: string,
+  inviteUrl: string
+) {
+  const start = new Date(event.startsAt);
+  if (Number.isNaN(start.getTime())) return;
+
+  const end = new Date(start.getTime() + 60 * 60 * 1000);
+  const now = new Date();
+  const uid = `${event.id}-${start.getTime()}@yopi.social`;
+  const summary = event.title.toLowerCase();
+  const descriptionLines = [
+    event.description ? event.description.toLowerCase() : '',
+    `game: ${event.game.toLowerCase()}`,
+    `host: ${event.host.toLowerCase()}`,
+    `join: ${inviteUrl}`,
+  ].filter(Boolean);
+
+  const icsContent = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    `PRODID:-//${escapeIcsText(serverName)}//Events//EN`,
+    'CALSCALE:GREGORIAN',
+    'METHOD:PUBLISH',
+    'BEGIN:VEVENT',
+    `UID:${escapeIcsText(uid)}`,
+    `DTSTAMP:${formatIcsUtc(now)}`,
+    `DTSTART:${formatIcsUtc(start)}`,
+    `DTEND:${formatIcsUtc(end)}`,
+    `SUMMARY:${escapeIcsText(summary)}`,
+    `DESCRIPTION:${escapeIcsText(descriptionLines.join('\n'))}`,
+    `LOCATION:${escapeIcsText(inviteUrl)}`,
+    `URL:${escapeIcsText(inviteUrl)}`,
+    'END:VEVENT',
+    'END:VCALENDAR',
+  ].join('\r\n');
+
+  const blob = new Blob([`${icsContent}\r\n`], {
+    type: 'text/calendar;charset=utf-8',
+  });
+  const url = URL.createObjectURL(blob);
+  const slug = event.title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `${slug || event.id}.ics`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 interface UpNextBannerProps {
   event: CommunityEvent;
   inviteUrl: string;
   displayInvite: string;
   copiedId: string | null;
   onCopyReminder: (event: CommunityEvent) => void;
+  onAddToCalendar: (event: CommunityEvent) => void;
 }
 
 function UpNextBanner({
@@ -108,10 +190,12 @@ function UpNextBanner({
   displayInvite,
   copiedId,
   onCopyReminder,
+  onAddToCalendar,
 }: UpNextBannerProps) {
   const countdown = useCountdown(event.startsAt);
   const localFormatted = useMemo(() => formatLocalDateTime(event.startsAt), [event.startsAt]);
   const isCopied = copiedId === event.id;
+  const canAddToCalendar = isValidEventDate(event.startsAt);
 
   return (
     <div className="events-upnext" aria-label="featured upcoming event">
@@ -195,6 +279,16 @@ function UpNextBanner({
               </>
             )}
           </button>
+          {canAddToCalendar && (
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => onAddToCalendar(event)}
+            >
+              <CalendarPlus size={14} aria-hidden="true" />
+              <span>add to calendar</span>
+            </button>
+          )}
         </div>
       </div>
     </div>
@@ -205,7 +299,7 @@ export function EventsSchedule() {
   const { events, server } = siteConfig;
   const [selectedCategory, setSelectedCategory] = useState<'All' | EventCategory>('All');
   const [interestedIds, setInterestedIds] = useState<string[]>(() => loadInterestedIds());
-  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const { copiedKey: copiedId, toastMsg, copy } = useCopyToast(2200);
 
   const hasEvents = events.length > 0;
   const localTzLabel = useMemo(() => getLocalTimezoneLabel(), []);
@@ -254,16 +348,19 @@ export function EventsSchedule() {
     );
   };
 
-  const handleCopyReminder = async (event: CommunityEvent) => {
+  const handleCopyReminder = (event: CommunityEvent) => {
     const localTime = formatLocalDateTime(event.startsAt);
     const reminderText = `${event.title.toLowerCase()} (${event.category.toLowerCase()}) — ${localTime} · host ${event.host.toLowerCase()} · ${server.displayInvite.toLowerCase()} (${server.inviteUrl})`;
-    const ok = await copyText(reminderText);
-    if (!ok) return;
+    void copy(
+      event.id,
+      reminderText,
+      `copied reminder for ${event.title.toLowerCase()}`,
+      'copy failed — try again'
+    );
+  };
 
-    setCopiedId(event.id);
-    window.setTimeout(() => {
-      setCopiedId((current) => (current === event.id ? null : current));
-    }, 2200);
+  const handleAddToCalendar = (event: CommunityEvent) => {
+    downloadEventIcs(event, server.name, server.inviteUrl);
   };
 
   return (
@@ -302,6 +399,7 @@ export function EventsSchedule() {
                 displayInvite={server.displayInvite}
                 copiedId={copiedId}
                 onCopyReminder={handleCopyReminder}
+                onAddToCalendar={handleAddToCalendar}
               />
             )}
 
@@ -428,6 +526,17 @@ export function EventsSchedule() {
                               </>
                             )}
                           </button>
+
+                          {isValidEventDate(event.startsAt) && (
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm"
+                              onClick={() => handleAddToCalendar(event)}
+                            >
+                              <CalendarPlus size={14} aria-hidden="true" />
+                              <span>add to calendar</span>
+                            </button>
+                          )}
                         </div>
 
                         <a
@@ -448,6 +557,13 @@ export function EventsSchedule() {
           </>
         )}
       </div>
+
+      {toastMsg && (
+        <div className="toast" role="status" aria-live="polite">
+          <Check size={16} aria-hidden="true" />
+          <span>{toastMsg}</span>
+        </div>
+      )}
     </section>
   );
 }

@@ -100,17 +100,34 @@ const TEAM_STALE_KEY = `${CACHE_BASE}/team-stale/v1`;
 const TEAM_ERROR_KEY = `${CACHE_BASE}/team-error/v1`;
 const RESOLVE_CACHE_PREFIX = `${CACHE_BASE}/resolve/v1`;
 const RESOLVE_MISS_PREFIX = `${CACHE_BASE}/resolve-miss/v1`;
+const RESOLVE_RATE_PREFIX = `${CACHE_BASE}/resolve-rate/v1`;
+const RESOLVE_RATE_LIMIT = 15;
+const RESOLVE_RATE_WINDOW_SECONDS = 60;
 const SANTA_COOLDOWN_PREFIX = `${CACHE_BASE}/santa-cooldown/v1`;
 const SANTA_IP_COOLDOWN_PREFIX = `${CACHE_BASE}/santa-ip-cooldown/v1`;
+const SANTA_BURST_PREFIX = `${CACHE_BASE}/santa-burst/v1`;
 const SANTA_OWNER_CACHE_KEY = `${CACHE_BASE}/santa-owner/v1`;
 const SANTA_COOLDOWN_SECONDS = 30;
 const SANTA_IP_COOLDOWN_SECONDS = 10;
+const SANTA_BURST_LIMIT = 15;
+const SANTA_BURST_WINDOW_SECONDS = 60;
 const MAX_SANTA_WISH_LENGTH = 500;
+const MAX_SANTA_BODY_BYTES = 4096;
+const MAX_MEMBER_PAGES = 5;
+const MAX_BAN_PAGES = 3;
+const BAN_FETCH_TIMEOUT_MS = 2500;
+const MAX_MEMORY_LIMIT_ENTRIES = 2000;
+const MAX_MEMORY_CACHE_ENTRIES = 2000;
+const DISCORD_FETCH_TIMEOUT_MS = 8000;
 const SANTA_EMBED_COLOR = 0xb83a2e;
 const MEDIA_COOLDOWN_PREFIX = `${CACHE_BASE}/media-cooldown/v1`;
 const MEDIA_IP_COOLDOWN_PREFIX = `${CACHE_BASE}/media-ip-cooldown/v1`;
+const MEDIA_BURST_PREFIX = `${CACHE_BASE}/media-burst/v1`;
 const MEDIA_COOLDOWN_SECONDS = 30;
 const MEDIA_IP_COOLDOWN_SECONDS = 10;
+const MEDIA_BURST_LIMIT = 15;
+const MEDIA_BURST_WINDOW_SECONDS = 60;
+const MAX_MEDIA_BODY_BYTES = 8192;
 const MIN_MEDIA_ABOUT_LENGTH = 20;
 const MAX_MEDIA_ABOUT_LENGTH = 600;
 const MAX_MEDIA_PROFILE_LENGTH = 120;
@@ -119,6 +136,60 @@ const MEDIA_EMBED_COLOR = 0xb35c44;
 const MEDIA_PLATFORMS = ['tiktok', 'instagram'] as const;
 type MediaPlatform = (typeof MEDIA_PLATFORMS)[number];
 const USER_AGENT = 'yopi-site (https://yopi.social, 1.0)';
+
+interface MemoryEntry {
+  value: unknown;
+  expiresAt: number;
+}
+
+interface RateLimitEntry {
+  count: number;
+  windowStart: number;
+}
+
+const memoryLimitStore = new Map<string, MemoryEntry>();
+const memoryCacheStore = new Map<string, MemoryEntry>();
+
+/** Clears in-isolate rate-limit, cooldown, and cache state between unit tests. */
+export function __resetMemoryLimitsForTests(): void {
+  memoryLimitStore.clear();
+  memoryCacheStore.clear();
+}
+
+function pruneMemoryStore(
+  store: Map<string, MemoryEntry>,
+  now: number,
+  maxEntries: number,
+): void {
+  for (const [key, entry] of store) {
+    if (entry.expiresAt <= now) {
+      store.delete(key);
+    }
+  }
+  if (store.size > maxEntries) {
+    const overflow = store.size - maxEntries;
+    let removed = 0;
+    for (const key of store.keys()) {
+      store.delete(key);
+      removed += 1;
+      if (removed >= overflow) break;
+    }
+  }
+}
+
+export async function fetchWithTimeout(
+  url: string,
+  init: RequestInit = {},
+  timeoutMs = DISCORD_FETCH_TIMEOUT_MS,
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 function list(value: string | undefined): string[] {
   return (value ?? '')
@@ -151,6 +222,11 @@ function defaultCache(): Cache {
   return (caches as unknown as { default: Cache }).default;
 }
 
+function isOriginAllowed(env: Env, origin: string): boolean {
+  const allowed = list(env.ALLOWED_ORIGINS);
+  return allowed.includes(origin) || allowed.includes('*');
+}
+
 function corsHeaders(env: Env, request: Request): Headers {
   const allowed = list(env.ALLOWED_ORIGINS);
   const origin = request.headers.get('Origin');
@@ -177,7 +253,21 @@ function json(data: unknown, status: number, headers: Headers, cacheSeconds = 0)
   return new Response(JSON.stringify(data), { status, headers: out });
 }
 
+function rateLimitedResponse(error: string, retryAfter: number, headers: Headers): Response {
+  const out = json({ ok: false, error, retryAfter }, 429, headers);
+  out.headers.set('Retry-After', String(retryAfter));
+  return out;
+}
+
 async function readCache<T>(key: string): Promise<T | null> {
+  const now = Date.now();
+  const mem = memoryCacheStore.get(key);
+  if (mem) {
+    if (mem.expiresAt > now) {
+      return mem.value as T;
+    }
+    memoryCacheStore.delete(key);
+  }
   try {
     const response = await defaultCache().match(new Request(key));
     if (!response) return null;
@@ -188,6 +278,14 @@ async function readCache<T>(key: string): Promise<T | null> {
 }
 
 async function writeCache(key: string, value: unknown, seconds: number): Promise<void> {
+  if (seconds > 0) {
+    const now = Date.now();
+    memoryCacheStore.delete(key);
+    memoryCacheStore.set(key, { value, expiresAt: now + seconds * 1000 });
+    pruneMemoryStore(memoryCacheStore, now, MAX_MEMORY_CACHE_ENTRIES);
+  } else {
+    memoryCacheStore.delete(key);
+  }
   try {
     await defaultCache().put(
       new Request(key),
@@ -204,10 +302,115 @@ async function writeCache(key: string, value: unknown, seconds: number): Promise
 }
 
 async function clearCache(key: string): Promise<void> {
+  memoryCacheStore.delete(key);
   try {
     await defaultCache().delete(new Request(key));
   } catch {
     // the entry expires on its own
+  }
+}
+
+async function readLimit<T>(key: string): Promise<T | null> {
+  const now = Date.now();
+  const mem = memoryLimitStore.get(key);
+  if (mem) {
+    if (mem.expiresAt > now) {
+      return mem.value as T;
+    }
+    memoryLimitStore.delete(key);
+  }
+  return readCache<T>(key);
+}
+
+async function writeLimit<T>(key: string, value: T, seconds: number): Promise<void> {
+  const now = Date.now();
+  memoryLimitStore.delete(key);
+  memoryLimitStore.set(key, { value, expiresAt: now + seconds * 1000 });
+  pruneMemoryStore(memoryLimitStore, now, MAX_MEMORY_LIMIT_ENTRIES);
+  await writeCache(key, value, seconds);
+}
+
+async function clearLimit(key: string): Promise<void> {
+  memoryLimitStore.delete(key);
+  await clearCache(key);
+}
+
+async function checkFixedWindowRateLimit(
+  rateKey: string,
+  maxRequests: number,
+  windowSeconds: number,
+): Promise<{ allowed: true } | { allowed: false; retryAfter: number }> {
+  const now = Date.now();
+  const existing = await readLimit<RateLimitEntry>(rateKey);
+  const windowMs = windowSeconds * 1000;
+  const inWindow = existing !== null && now - existing.windowStart < windowMs;
+  if (inWindow && existing.count >= maxRequests) {
+    const waitMs = existing.windowStart + windowMs - now;
+    return { allowed: false, retryAfter: Math.max(1, Math.ceil(waitMs / 1000)) };
+  }
+  const entry: RateLimitEntry = inWindow
+    ? { count: existing.count + 1, windowStart: existing.windowStart }
+    : { count: 1, windowStart: now };
+  const ttlSeconds = Math.max(1, Math.ceil((entry.windowStart + windowMs - now) / 1000));
+  await writeLimit(rateKey, entry, ttlSeconds);
+  return { allowed: true };
+}
+
+export async function readLimitedBody(
+  request: Request,
+  maxBytes: number,
+): Promise<{ ok: true; text: string } | { ok: false; reason: 'too_large' | 'read_error' }> {
+  const rawContentLength = request.headers.get('Content-Length');
+  if (rawContentLength !== null && rawContentLength.trim() !== '') {
+    const contentLength = Number(rawContentLength);
+    if (Number.isFinite(contentLength) && contentLength > maxBytes) {
+      return { ok: false, reason: 'too_large' };
+    }
+  }
+
+  if (request.body) {
+    const reader = request.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let totalBytes = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (!value || value.byteLength === 0) continue;
+        totalBytes += value.byteLength;
+        if (totalBytes > maxBytes) {
+          void reader.cancel().catch(() => {});
+          return { ok: false, reason: 'too_large' };
+        }
+        chunks.push(value);
+      }
+    } catch {
+      void reader.cancel().catch(() => {});
+      return { ok: false, reason: 'read_error' };
+    } finally {
+      try {
+        reader.releaseLock();
+      } catch {
+        // ignore if already released
+      }
+    }
+    const combined = new Uint8Array(totalBytes);
+    let offset = 0;
+    for (const chunk of chunks) {
+      combined.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return { ok: true, text: new TextDecoder().decode(combined) };
+  }
+
+  try {
+    const text = await request.text();
+    if (new TextEncoder().encode(text).byteLength > maxBytes) {
+      return { ok: false, reason: 'too_large' };
+    }
+    return { ok: true, text };
+  } catch {
+    return { ok: false, reason: 'read_error' };
   }
 }
 
@@ -236,7 +439,7 @@ async function fetchCountsFromBot(env: Env): Promise<{ online: number; total: nu
   if (!token || !env.DISCORD_GUILD_ID) return null;
 
   try {
-    const response = await fetch(
+    const response = await fetchWithTimeout(
       `https://discord.com/api/v10/guilds/${env.DISCORD_GUILD_ID}?with_counts=true`,
       { headers: discordHeaders(token) },
     );
@@ -299,7 +502,7 @@ async function fetchCounts(env: Env): Promise<Counts> {
 
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
-      const response = await fetch(
+      const response = await fetchWithTimeout(
         `https://discord.com/api/v10/invites/${encodeURIComponent(code)}?with_counts=true&with_expiration=true`,
         {
           headers: {
@@ -364,6 +567,20 @@ function avatarFor(member: DiscordMember, guildId: string): string {
   return `https://cdn.discordapp.com/${path}?size=128`;
 }
 
+function toTeamMember(member: DiscordMember, guildId: string): TeamMember {
+  const user = member.user as DiscordUser;
+  return {
+    id: user.id,
+    displayName: (
+      member.nick?.trim() ||
+      user.global_name?.trim() ||
+      user.username
+    ).trim(),
+    username: user.username,
+    avatarUrl: avatarFor(member, guildId),
+  };
+}
+
 async function fetchTeam(env: Env): Promise<{ team: TeamMember[] | null; status: TeamStatus }> {
   const token = getBotToken(env);
   if (!token) return { team: null, status: 'missing_token' };
@@ -377,51 +594,118 @@ async function fetchTeam(env: Env): Promise<{ team: TeamMember[] | null; status:
     return { team: null, status: 'not_configured' };
   }
 
-  const errorCached = await readCache<{ at: number }>(TEAM_ERROR_KEY);
+  const [errorCached, cached, stale] = await Promise.all([
+    readCache<{ at: number }>(TEAM_ERROR_KEY),
+    readCache<TeamMember[]>(TEAM_CACHE_KEY),
+    readCache<TeamMember[]>(TEAM_STALE_KEY),
+  ]);
   if (errorCached && Date.now() - errorCached.at < 30_000) {
-    return { team: null, status: 'discord_error' };
+    return stale ? { team: stale, status: 'ok' } : { team: null, status: 'discord_error' };
   }
-
-  const cached = await readCache<TeamMember[]>(TEAM_CACHE_KEY);
   if (cached) return { team: cached, status: 'ok' };
-  const stale = await readCache<TeamMember[]>(TEAM_STALE_KEY);
+
+  const headers = discordHeaders(token);
 
   try {
-    const response = await fetch(
-      `https://discord.com/api/v10/guilds/${env.DISCORD_GUILD_ID}/members?limit=1000`,
-      { headers: discordHeaders(token) },
-    );
+    let matchedMembers: DiscordMember[] = [];
 
-    if (!response.ok) {
-      await writeCache(TEAM_ERROR_KEY, { at: Date.now() }, 30);
-      return stale
-        ? { team: stale, status: 'ok' }
-        : { team: null, status: 'discord_error' };
+    if (userIds.size > 0 && handles.size === 0 && roleIds.size === 0) {
+      const results = await Promise.all(
+        Array.from(userIds).map(async (userId) => {
+          try {
+            const response = await fetchWithTimeout(
+              `https://discord.com/api/v10/guilds/${env.DISCORD_GUILD_ID}/members/${encodeURIComponent(userId)}`,
+              { headers },
+            );
+            if (response.status === 404) return { member: null, failed: false };
+            if (!response.ok) return { member: null, failed: true };
+            const member = (await response.json()) as DiscordMember;
+            return { member: member?.user ? member : null, failed: false };
+          } catch {
+            return { member: null, failed: true };
+          }
+        }),
+      );
+
+      const failedCount = results.filter((item) => item.failed).length;
+      if (failedCount > 0) {
+        if (stale) {
+          await writeCache(TEAM_ERROR_KEY, { at: Date.now() }, 30);
+          return { team: stale, status: 'ok' };
+        }
+        if (failedCount === results.length) {
+          await writeCache(TEAM_ERROR_KEY, { at: Date.now() }, 30);
+          return { team: null, status: 'discord_error' };
+        }
+        const partialTeam = results
+          .map((item) => item.member)
+          .filter((member): member is DiscordMember => Boolean(member?.user))
+          .map((member) => toTeamMember(member, env.DISCORD_GUILD_ID))
+          .sort((a, b) => a.username.localeCompare(b.username));
+        await writeCache(TEAM_CACHE_KEY, partialTeam, 15);
+        return { team: partialTeam, status: 'ok' };
+      }
+
+      matchedMembers = results
+        .map((item) => item.member)
+        .filter((member): member is DiscordMember => Boolean(member?.user));
+    } else {
+      const matchedById = new Map<string, DiscordMember>();
+      const matchedUserIds = new Set<string>();
+      const matchedHandles = new Set<string>();
+      let after = '';
+
+      for (let page = 0; page < MAX_MEMBER_PAGES; page += 1) {
+        const query = after ? `limit=1000&after=${encodeURIComponent(after)}` : 'limit=1000';
+        const response = await fetchWithTimeout(
+          `https://discord.com/api/v10/guilds/${env.DISCORD_GUILD_ID}/members?${query}`,
+          { headers },
+        );
+
+        if (!response.ok) {
+          await writeCache(TEAM_ERROR_KEY, { at: Date.now() }, 30);
+          return stale ? { team: stale, status: 'ok' } : { team: null, status: 'discord_error' };
+        }
+
+        const members = (await response.json()) as DiscordMember[];
+        if (!Array.isArray(members)) {
+          await writeCache(TEAM_ERROR_KEY, { at: Date.now() }, 30);
+          return stale ? { team: stale, status: 'ok' } : { team: null, status: 'discord_error' };
+        }
+
+        for (const member of members) {
+          const user = member.user;
+          if (!user) continue;
+          const normalized = normalizeHandle(user.username);
+          const matchesId = userIds.has(user.id);
+          const matchesHandle = handles.has(normalized);
+          const matchesRole =
+            roleIds.size > 0 && (member.roles ?? []).some((role) => roleIds.has(role));
+          if (matchesId) matchedUserIds.add(user.id);
+          if (matchesHandle) matchedHandles.add(normalized);
+          if (matchesId || matchesHandle || matchesRole) {
+            matchedById.set(user.id, member);
+          }
+        }
+
+        if (members.length < 1000) break;
+        if (
+          roleIds.size === 0 &&
+          matchedUserIds.size >= userIds.size &&
+          matchedHandles.size >= handles.size
+        ) {
+          break;
+        }
+        const lastUserId = members[members.length - 1]?.user?.id;
+        if (!lastUserId || lastUserId === after) break;
+        after = lastUserId;
+      }
+
+      matchedMembers = Array.from(matchedById.values());
     }
 
-    const members = (await response.json()) as DiscordMember[];
-    const team = members
-      .filter((member) => {
-        const user = member.user;
-        if (!user) return false;
-        if (userIds.has(user.id)) return true;
-        if (handles.has(normalizeHandle(user.username))) return true;
-        if (roleIds.size > 0 && (member.roles ?? []).some((role) => roleIds.has(role))) return true;
-        return false;
-      })
-      .map((member) => {
-        const user = member.user as DiscordUser;
-        return {
-          id: user.id,
-          displayName: (
-            member.nick?.trim() ||
-            user.global_name?.trim() ||
-            user.username
-          ).trim(),
-          username: user.username,
-          avatarUrl: avatarFor(member, env.DISCORD_GUILD_ID),
-        };
-      })
+    const team = matchedMembers
+      .map((member) => toTeamMember(member, env.DISCORD_GUILD_ID))
       .sort((a, b) => a.username.localeCompare(b.username));
 
     await clearCache(TEAM_ERROR_KEY);
@@ -443,7 +727,7 @@ interface UsernameLookup {
 
 type ResolveError = 'invalid_username' | 'not_found' | 'not_found_id' | 'unavailable' | null;
 
-function parseUsernameLookup(raw: string): UsernameLookup | null {
+export function parseUsernameLookup(raw: string): UsernameLookup | null {
   const cleaned = raw.trim().replace(/^@+/, '');
   if (!cleaned) return null;
 
@@ -500,8 +784,8 @@ async function resolveDiscordUser(
   const headers = discordHeaders(token);
 
   try {
-    const response = await fetch(
-      `https://discord.com/api/v10/guilds/${env.DISCORD_GUILD_ID}/members/search?query=${encodeURIComponent(lookup.query)}&limit=100`,
+    const response = await fetchWithTimeout(
+      `https://discord.com/api/v10/guilds/${env.DISCORD_GUILD_ID}/members/search?query=${encodeURIComponent(lookup.query)}&limit=1000`,
       { headers },
     );
 
@@ -528,39 +812,56 @@ async function resolveDiscordUser(
   }
 
   try {
-    const response = await fetch(
-      `https://discord.com/api/v10/guilds/${env.DISCORD_GUILD_ID}/bans?limit=1000`,
-      { headers },
-    );
-    if (!response.ok) return { user: null, error: 'not_found' };
+    let after = '';
+    for (let page = 0; page < MAX_BAN_PAGES; page += 1) {
+      const query = after ? `limit=1000&after=${encodeURIComponent(after)}` : 'limit=1000';
+      const response = await fetchWithTimeout(
+        `https://discord.com/api/v10/guilds/${env.DISCORD_GUILD_ID}/bans?${query}`,
+        { headers },
+        BAN_FETCH_TIMEOUT_MS,
+      );
+      if (response.status === 401 || response.status === 403) {
+        // the ban list is optional; a missing permission means "not found"
+        break;
+      }
+      if (!response.ok) {
+        console.warn(`resolve_bans_failed ${response.status}`);
+        return { user: null, error: 'unavailable' };
+      }
 
-    const bans = (await response.json()) as DiscordBan[];
-    if (!Array.isArray(bans)) return { user: null, error: 'not_found' };
+      const bans = (await response.json()) as DiscordBan[];
+      if (!Array.isArray(bans)) return { user: null, error: 'unavailable' };
 
-    const ban = bans.find((item) => {
-      const user = item.user;
-      return Boolean(user && usernameMatches(user, lookup));
-    });
+      const ban = bans.find((item) => {
+        const user = item.user;
+        return Boolean(user && usernameMatches(user, lookup));
+      });
 
-    if (ban?.user) {
-      const profile = profileFromUser(ban.user);
-      await Promise.all([writeCache(cacheKey, profile, 300), clearCache(missKey)]);
-      return { user: profile, error: null };
+      if (ban?.user) {
+        const profile = profileFromUser(ban.user);
+        await Promise.all([writeCache(cacheKey, profile, 300), clearCache(missKey)]);
+        return { user: profile, error: null };
+      }
+
+      if (bans.length < 1000) break;
+      const lastUserId = bans[bans.length - 1]?.user?.id;
+      if (!lastUserId || lastUserId === after) break;
+      after = lastUserId;
     }
   } catch {
-    // the ban list is optional; a missing permission means "not found"
+    return { user: null, error: 'unavailable' };
   }
 
   await writeCache(missKey, { missing: true }, 60);
   return { user: null, error: 'not_found' };
 }
 
-function isDiscordSnowflake(value: string): boolean {
+export function isDiscordSnowflake(value: string): boolean {
   return /^\d{17,20}$/.test(value);
 }
 
 /** short stable cache key for an ip address, so the raw ip is not stored. */
-function hashKey(value: string): string {
+export function hashKey(value: string): string {
   let hash = 2166136261;
   for (let index = 0; index < value.length; index += 1) {
     hash ^= value.charCodeAt(index);
@@ -590,9 +891,10 @@ async function fetchGuildOwnerId(env: Env, token: string): Promise<string> {
   if (cached && isDiscordSnowflake(cached.id)) return cached.id;
 
   try {
-    const response = await fetch(`https://discord.com/api/v10/guilds/${env.DISCORD_GUILD_ID}`, {
-      headers: discordHeaders(token),
-    });
+    const response = await fetchWithTimeout(
+      `https://discord.com/api/v10/guilds/${env.DISCORD_GUILD_ID}`,
+      { headers: discordHeaders(token) },
+    );
     if (!response.ok) return '';
     const guild = (await response.json()) as { owner_id?: string };
     if (typeof guild.owner_id !== 'string' || !isDiscordSnowflake(guild.owner_id)) return '';
@@ -615,7 +917,7 @@ async function resolveGuildUser(
   // a numeric id must belong to a current yopi member, so made-up ids cannot
   // skip the per-user limit or put words in another member's mouth.
   try {
-    const response = await fetch(
+    const response = await fetchWithTimeout(
       `https://discord.com/api/v10/guilds/${env.DISCORD_GUILD_ID}/members/${handle}`,
       { headers: discordHeaders(token) },
     );
@@ -639,11 +941,14 @@ async function sendDiscordMessage(
   message: Record<string, unknown>,
 ): Promise<boolean> {
   try {
-    const response = await fetch(`https://discord.com/api/v10/channels/${channelId}/messages`, {
-      method: 'POST',
-      headers: { ...discordHeaders(token), 'Content-Type': 'application/json' },
-      body: JSON.stringify(message),
-    });
+    const response = await fetchWithTimeout(
+      `https://discord.com/api/v10/channels/${channelId}/messages`,
+      {
+        method: 'POST',
+        headers: { ...discordHeaders(token), 'Content-Type': 'application/json' },
+        body: JSON.stringify(message),
+      },
+    );
     if (!response.ok) console.warn(`discord_message_failed ${response.status}`);
     return response.ok;
   } catch {
@@ -658,7 +963,7 @@ async function sendDiscordDm(
   message: Record<string, unknown>,
 ): Promise<boolean> {
   try {
-    const response = await fetch('https://discord.com/api/v10/users/@me/channels', {
+    const response = await fetchWithTimeout('https://discord.com/api/v10/users/@me/channels', {
       method: 'POST',
       headers: { ...discordHeaders(token), 'Content-Type': 'application/json' },
       body: JSON.stringify({ recipient_id: recipientId }),
@@ -712,21 +1017,52 @@ interface CooldownCheck {
   ipKey: string;
 }
 
+function getIpKey(request: Request, ipPrefix: string): { ipHash: string; ipKey: string } {
+  const ip = (request.headers.get('CF-Connecting-IP') ?? '').trim();
+  const ipHash = ip ? hashKey(ip) : '';
+  const ipKey = ipHash ? `${ipPrefix}/${ipHash}` : '';
+  return { ipHash, ipKey };
+}
+
+/** pre-lookup ip burst limit and ip cooldown so floods never hit discord. */
+async function checkPreLookupLimits(
+  ipHash: string,
+  ipKey: string,
+  burstPrefix: string,
+  burstLimit: number,
+  burstWindowSeconds: number,
+  ipCooldownSeconds: number,
+): Promise<number> {
+  if (!ipHash) return 0;
+
+  const burst = await checkFixedWindowRateLimit(
+    `${burstPrefix}/${ipHash}`,
+    burstLimit,
+    burstWindowSeconds,
+  );
+  if (!burst.allowed) {
+    return burst.retryAfter;
+  }
+
+  const preIpRecent = await readLimit<{ at: number }>(ipKey);
+  const preIpWait = preIpRecent
+    ? ipCooldownSeconds * 1000 - (Date.now() - preIpRecent.at)
+    : 0;
+  return preIpWait > 0 ? Math.max(1, Math.ceil(preIpWait / 1000)) : 0;
+}
+
 /** one post per user and per ip, with separate keys for each form. */
 async function checkCooldown(
-  request: Request,
   userId: string,
   userPrefix: string,
-  ipPrefix: string,
+  ipKey: string,
   userSeconds: number,
   ipSeconds: number,
 ): Promise<CooldownCheck> {
   const cooldownKey = `${userPrefix}/${userId}`;
-  const ip = (request.headers.get('CF-Connecting-IP') ?? '').trim();
-  const ipKey = ip ? `${ipPrefix}/${hashKey(ip)}` : '';
   const now = Date.now();
-  const userRecent = await readCache<{ at: number }>(cooldownKey);
-  const ipRecent = ipKey ? await readCache<{ at: number }>(ipKey) : null;
+  const userRecent = await readLimit<{ at: number }>(cooldownKey);
+  const ipRecent = ipKey ? await readLimit<{ at: number }>(ipKey) : null;
   const userWait = userRecent ? userSeconds * 1000 - (now - userRecent.at) : 0;
   const ipWait = ipRecent ? ipSeconds * 1000 - (now - ipRecent.at) : 0;
   const waitMs = Math.max(userWait, ipWait);
@@ -737,31 +1073,29 @@ async function checkCooldown(
   };
 }
 
-async function saveCooldown(
+async function reserveCooldown(
   check: CooldownCheck,
   userSeconds: number,
   ipSeconds: number,
 ): Promise<void> {
   const at = Date.now();
   await Promise.all([
-    writeCache(check.cooldownKey, { at }, userSeconds),
-    check.ipKey ? writeCache(check.ipKey, { at }, ipSeconds) : Promise.resolve(),
+    writeLimit(check.cooldownKey, { at }, userSeconds),
+    check.ipKey ? writeLimit(check.ipKey, { at }, ipSeconds) : Promise.resolve(),
   ]);
 }
 
-/** a post rate limit answer, with the retry-after header browsers read. */
-function tooManyResponse(error: string, retryAfter: number, headers: Headers): Response {
-  const out = json({ ok: false, error, retryAfter }, 429, headers);
-  out.headers.set('Retry-After', String(retryAfter));
-  return out;
+async function rollbackCooldown(check: CooldownCheck): Promise<void> {
+  await Promise.all([
+    clearLimit(check.cooldownKey),
+    check.ipKey ? clearLimit(check.ipKey) : Promise.resolve(),
+  ]);
 }
 
 /** the browser origin must be one of the site origins, when the request sends one. */
 function rejectForeignOrigin(request: Request, env: Env, headers: Headers): Response | null {
   const origin = request.headers.get('Origin');
-  if (!origin) return null;
-  const allowed = list(env.ALLOWED_ORIGINS);
-  if (allowed.includes(origin) || allowed.includes('*')) return null;
+  if (!origin || isOriginAllowed(env, origin)) return null;
   return json({ ok: false, error: 'forbidden_origin' }, 403, headers);
 }
 
@@ -811,9 +1145,22 @@ async function handleSantaLetter(request: Request, env: Env, headers: Headers): 
     }
   }
 
+  const bodyResult = await readLimitedBody(request, MAX_SANTA_BODY_BYTES);
+  if (!bodyResult.ok) {
+    if (bodyResult.reason === 'too_large') {
+      return json({ ok: false, error: 'payload_too_large' }, 413, headers);
+    }
+    return json({ ok: false, error: 'invalid_json' }, 400, headers);
+  }
+  const rawText = bodyResult.text;
+
   let body: { handle?: unknown; wish?: unknown };
   try {
-    body = (await request.json()) as { handle?: unknown; wish?: unknown };
+    const parsed = JSON.parse(rawText) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return json({ ok: false, error: 'invalid_json' }, 400, headers);
+    }
+    body = parsed as { handle?: unknown; wish?: unknown };
   } catch {
     return json({ ok: false, error: 'invalid_json' }, 400, headers);
   }
@@ -831,22 +1178,36 @@ async function handleSantaLetter(request: Request, env: Env, headers: Headers): 
     return json({ ok: false, error: 'santa_unavailable' }, 503, headers);
   }
 
+  const { ipHash, ipKey } = getIpKey(request, SANTA_IP_COOLDOWN_PREFIX);
+  const preRetryAfter = await checkPreLookupLimits(
+    ipHash,
+    ipKey,
+    SANTA_BURST_PREFIX,
+    SANTA_BURST_LIMIT,
+    SANTA_BURST_WINDOW_SECONDS,
+    SANTA_IP_COOLDOWN_SECONDS,
+  );
+  if (preRetryAfter > 0) {
+    return rateLimitedResponse('too_many_letters', preRetryAfter, headers);
+  }
+
   const applicant = await resolveApplicant(env, token, handle, 'santa_unavailable', headers);
   if ('response' in applicant) return applicant.response;
   const userId = applicant.user.id;
   const username = applicant.user.username;
 
   const cooldown = await checkCooldown(
-    request,
     userId,
     SANTA_COOLDOWN_PREFIX,
-    SANTA_IP_COOLDOWN_PREFIX,
+    ipKey,
     SANTA_COOLDOWN_SECONDS,
     SANTA_IP_COOLDOWN_SECONDS,
   );
   if (cooldown.retryAfter > 0) {
-    return tooManyResponse('too_many_letters', cooldown.retryAfter, headers);
+    return rateLimitedResponse('too_many_letters', cooldown.retryAfter, headers);
   }
+
+  await reserveCooldown(cooldown, SANTA_COOLDOWN_SECONDS, SANTA_IP_COOLDOWN_SECONDS);
 
   const from = `@${username} · ${userId}`;
   const message = santaMessagePayload(wish, from, new Date().toISOString());
@@ -859,10 +1220,10 @@ async function handleSantaLetter(request: Request, env: Env, headers: Headers): 
   );
 
   if (!delivered) {
+    await rollbackCooldown(cooldown);
     return json({ ok: false, error: 'delivery_failed' }, 502, headers);
   }
 
-  await saveCooldown(cooldown, SANTA_COOLDOWN_SECONDS, SANTA_IP_COOLDOWN_SECONDS);
   return json({ ok: true }, 200, headers);
 }
 
@@ -914,9 +1275,17 @@ async function handleMediaApplication(
   const foreignOrigin = rejectForeignOrigin(request, env, headers);
   if (foreignOrigin) return foreignOrigin;
 
+  const bodyResult = await readLimitedBody(request, MAX_MEDIA_BODY_BYTES);
+  if (!bodyResult.ok) {
+    if (bodyResult.reason === 'too_large') {
+      return json({ ok: false, error: 'payload_too_large' }, 413, headers);
+    }
+    return json({ ok: false, error: 'invalid_json' }, 400, headers);
+  }
+
   let body: Record<string, unknown>;
   try {
-    const parsed: unknown = await request.json();
+    const parsed: unknown = JSON.parse(bodyResult.text);
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
       return json({ ok: false, error: 'invalid_json' }, 400, headers);
     }
@@ -958,21 +1327,36 @@ async function handleMediaApplication(
     return json({ ok: false, error: 'media_unavailable' }, 503, headers);
   }
 
+  const { ipHash, ipKey } = getIpKey(request, MEDIA_IP_COOLDOWN_PREFIX);
+  const preRetryAfter = await checkPreLookupLimits(
+    ipHash,
+    ipKey,
+    MEDIA_BURST_PREFIX,
+    MEDIA_BURST_LIMIT,
+    MEDIA_BURST_WINDOW_SECONDS,
+    MEDIA_IP_COOLDOWN_SECONDS,
+  );
+  if (preRetryAfter > 0) {
+    return rateLimitedResponse('too_many_applications', preRetryAfter, headers);
+  }
+
   const applicant = await resolveApplicant(env, token, handle, 'media_unavailable', headers);
   if ('response' in applicant) return applicant.response;
   const userId = applicant.user.id;
   const username = applicant.user.username;
+
   const cooldown = await checkCooldown(
-    request,
     userId,
     MEDIA_COOLDOWN_PREFIX,
-    MEDIA_IP_COOLDOWN_PREFIX,
+    ipKey,
     MEDIA_COOLDOWN_SECONDS,
     MEDIA_IP_COOLDOWN_SECONDS,
   );
   if (cooldown.retryAfter > 0) {
-    return tooManyResponse('too_many_applications', cooldown.retryAfter, headers);
+    return rateLimitedResponse('too_many_applications', cooldown.retryAfter, headers);
   }
+
+  await reserveCooldown(cooldown, MEDIA_COOLDOWN_SECONDS, MEDIA_IP_COOLDOWN_SECONDS);
 
   const from = `@${username} · ${userId}`;
   const message = mediaApplicationPayload(
@@ -994,10 +1378,10 @@ async function handleMediaApplication(
     env.MEDIA_RECIPIENT_IDS,
   );
   if (!delivered) {
+    await rollbackCooldown(cooldown);
     return json({ ok: false, error: 'delivery_failed' }, 502, headers);
   }
 
-  await saveCooldown(cooldown, MEDIA_COOLDOWN_SECONDS, MEDIA_IP_COOLDOWN_SECONDS);
   return json({ ok: true }, 200, headers);
 }
 
@@ -1043,6 +1427,23 @@ export default {
     }
 
     if (url.pathname === '/resolve') {
+      const origin = request.headers.get('Origin');
+      if (origin && !isOriginAllowed(env, origin)) {
+        return json({ ok: false, error: 'forbidden_origin' }, 403, headers);
+      }
+
+      const ip = (request.headers.get('CF-Connecting-IP') ?? '').trim();
+      if (ip) {
+        const rate = await checkFixedWindowRateLimit(
+          `${RESOLVE_RATE_PREFIX}/${hashKey(ip)}`,
+          RESOLVE_RATE_LIMIT,
+          RESOLVE_RATE_WINDOW_SECONDS,
+        );
+        if (!rate.allowed) {
+          return rateLimitedResponse('too_many_requests', rate.retryAfter, headers);
+        }
+      }
+
       const lookup = await resolveDiscordUser(env, url.searchParams.get('username') ?? '');
       if (lookup.error === 'invalid_username') {
         return json({ ok: false, error: 'invalid_username' }, 400, headers);

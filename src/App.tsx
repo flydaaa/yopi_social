@@ -3,6 +3,7 @@ import { Navigate, useLocation } from 'react-router-dom';
 import { useTheme } from './hooks/useTheme';
 import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { RouteEffects } from './components/RouteEffects';
 import { ScrollSpy } from './components/ScrollSpy';
 import { PageFlip } from './components/PageFlip';
@@ -55,7 +56,7 @@ export default function App() {
     if (!fromScroll) {
       clearScrollNav();
     }
-  });
+  }, [pathname, fromScroll]);
 
   if (!current) {
     return <Navigate to="/" replace />;
@@ -63,24 +64,30 @@ export default function App() {
 
   return (
     <div className="app-shell">
+      <a href={`#${blockId(path)}`} className="skip-link">
+        skip to content
+      </a>
       <RouteEffects />
       <ScrollSpy />
       <Navbar theme={theme} onToggleTheme={toggleTheme} />
       <PageFlip />
-      <main>
+      <main id="main-content" tabIndex={-1}>
         <h1 className="sr-only">{path === '/' ? 'yopi' : current.label}</h1>
-        <div className="page-stack">
-          {SECTIONS.map((section) => (
-            <div
-              key={section.path}
-              id={blockId(section.path)}
-              data-path={section.path}
-              className="page-block"
-            >
-              {section.node}
-            </div>
-          ))}
-        </div>
+        <ErrorBoundary>
+          <div className="page-stack">
+            {SECTIONS.map((section) => (
+              <div
+                key={section.path}
+                id={blockId(section.path)}
+                data-path={section.path}
+                className="page-block"
+                tabIndex={-1}
+              >
+                {section.node}
+              </div>
+            ))}
+          </div>
+        </ErrorBoundary>
       </main>
       <Footer />
     </div>

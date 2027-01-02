@@ -8,6 +8,7 @@ import {
   Compass,
   Copy,
   Expand,
+  ExternalLink,
   Monitor,
   Pickaxe,
   ShieldCheck,
@@ -15,7 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { siteConfig } from '../config/siteConfig';
-import { copyText } from '../utils/clipboard';
+import { useCopyToast } from '../hooks/useCopyToast';
 import { getStatusPillStyle } from '../utils/statusPill';
 import { GalleryArtwork, renderFeatureIcon } from './minecraft/artwork';
 import '../styles/portal.css';
@@ -41,8 +42,7 @@ export function MinecraftHub() {
   const hasAnyDetails =
     hasIp || hasFeatures || hasGallery || hasHowToJoin || hasRules;
 
-  const [copiedTarget, setCopiedTarget] = useState<CopyTarget | null>(null);
-  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const { copiedKey: copiedTarget, toastMsg, copy } = useCopyToast();
   const [selectedTag, setSelectedTag] = useState<string>('all');
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [joinTab, setJoinTab] = useState<JoinTab>(
@@ -52,15 +52,17 @@ export function MinecraftHub() {
     minecraft.rules.length > 0 ? [minecraft.rules[0].id] : []
   );
 
-  const copyTimerRef = useRef<number | null>(null);
+  const lastFocusedRef = useRef<HTMLElement | null>(null);
+  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
+  const lightboxDialogRef = useRef<HTMLDivElement | null>(null);
+  const wasLightboxOpenRef = useRef(false);
 
-  useEffect(() => {
-    return () => {
-      if (copyTimerRef.current !== null) {
-        window.clearTimeout(copyTimerRef.current);
-      }
-    };
-  }, []);
+  const bedrockLaunchUrl =
+    hasBedrockIp && hasBedrockPort
+      ? `minecraft://?addExternalServer=${encodeURIComponent(
+          minecraft.serverName.trim() || 'yopi'
+        )}|${minecraft.bedrockIp}:${minecraft.bedrockPort}`
+      : null;
 
   const galleryTags = [
     'all',
@@ -78,9 +80,40 @@ export function MinecraftHub() {
 
   const activeLightboxItem =
     lightboxIndex !== null ? minecraft.gallery[lightboxIndex] ?? null : null;
+  const isLightboxOpen = activeLightboxItem !== null && lightboxIndex !== null;
+
+  useEffect(() => {
+    if (!isLightboxOpen) return;
+
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [isLightboxOpen]);
+
+  useEffect(() => {
+    if (isLightboxOpen && !wasLightboxOpenRef.current) {
+      wasLightboxOpenRef.current = true;
+      const rafId = window.requestAnimationFrame(() => {
+        closeButtonRef.current?.focus();
+      });
+      return () => window.cancelAnimationFrame(rafId);
+    }
+
+    if (!isLightboxOpen && wasLightboxOpenRef.current) {
+      wasLightboxOpenRef.current = false;
+      lastFocusedRef.current?.focus();
+      lastFocusedRef.current = null;
+    }
+  }, [isLightboxOpen]);
 
   useEffect(() => {
     if (lightboxIndex === null || minecraft.gallery.length === 0) return;
+
+    const FOCUSABLE_SELECTOR =
+      'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
@@ -95,6 +128,28 @@ export function MinecraftHub() {
             ? null
             : (prev - 1 + minecraft.gallery.length) % minecraft.gallery.length
         );
+      } else if (event.key === 'Tab') {
+        const dialog = lightboxDialogRef.current;
+        if (!dialog) return;
+        const focusable = Array.from(
+          dialog.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
+        ).filter((el) => el.getClientRects().length > 0);
+        if (focusable.length === 0) {
+          event.preventDefault();
+          return;
+        }
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        const active = document.activeElement;
+        if (event.shiftKey) {
+          if (!active || !dialog.contains(active) || active === first) {
+            event.preventDefault();
+            last.focus();
+          }
+        } else if (!active || !dialog.contains(active) || active === last) {
+          event.preventDefault();
+          first.focus();
+        }
       }
     };
 
@@ -102,22 +157,8 @@ export function MinecraftHub() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [lightboxIndex, minecraft.gallery.length]);
 
-  const handleCopy = async (
-    target: CopyTarget,
-    value: string,
-    label: string
-  ) => {
-    const ok = await copyText(value);
-    setCopiedTarget(ok ? target : null);
-    setToastMsg(ok ? `copied ${label}: ${value}` : `${label}: ${value}`);
-
-    if (copyTimerRef.current !== null) {
-      window.clearTimeout(copyTimerRef.current);
-    }
-    copyTimerRef.current = window.setTimeout(() => {
-      setCopiedTarget(null);
-      setToastMsg(null);
-    }, 2400);
+  const handleCopy = (target: CopyTarget, value: string, label: string) => {
+    void copy(target, value, `copied ${label}: ${value}`, `${label}: ${value}`);
   };
 
   const toggleRule = (id: string) => {
@@ -378,6 +419,16 @@ export function MinecraftHub() {
                         )}
                       </button>
                     )}
+
+                    {bedrockLaunchUrl && (
+                      <a
+                        href={bedrockLaunchUrl}
+                        className="btn btn-secondary btn-sm"
+                      >
+                        <ExternalLink size={14} aria-hidden="true" />
+                        open in minecraft
+                      </a>
+                    )}
                   </div>
                 </div>
               )}
@@ -443,7 +494,10 @@ export function MinecraftHub() {
                     key={item.id}
                     type="button"
                     className="mc-gallery-card"
-                    onClick={() => setLightboxIndex(fullIndex)}
+                    onClick={(event) => {
+                      lastFocusedRef.current = event.currentTarget;
+                      setLightboxIndex(fullIndex);
+                    }}
                     aria-label={`expand ${item.title.toLowerCase()}`}
                   >
                     <div className="mc-gallery-visual">
@@ -649,12 +703,14 @@ export function MinecraftHub() {
           onClick={() => setLightboxIndex(null)}
         >
           <div
+            ref={lightboxDialogRef}
             className="mc-lightbox-dialog"
             onClick={(event) => event.stopPropagation()}
           >
             <div className="mc-lightbox-visual">
               <GalleryArtwork item={activeLightboxItem} />
               <button
+                ref={closeButtonRef}
                 type="button"
                 className="btn btn-icon mc-lightbox-close"
                 aria-label="close preview"

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { ExternalLink, Menu, Moon, Sun, X } from 'lucide-react';
 import { SITE_ROUTES, normalizePath, scrollToBlock } from '../config/routes';
@@ -13,18 +13,66 @@ interface NavbarProps {
 export function Navbar({ theme, onToggleTheme }: NavbarProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const location = useLocation();
+  const headerRef = useRef<HTMLElement | null>(null);
+  const toggleButtonRef = useRef<HTMLButtonElement | null>(null);
+  const drawerRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     setMobileOpen(false);
   }, [location.pathname]);
 
   useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMobileOpen(false);
+    if (!mobileOpen) return;
+
+    const rafId = window.requestAnimationFrame(() => {
+      const firstLink = drawerRef.current?.querySelector<HTMLAnchorElement>('a[href]');
+      firstLink?.focus();
+    });
+
+    const closeAndRestoreFocus = () => {
+      setMobileOpen(false);
+      toggleButtonRef.current?.focus();
     };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeAndRestoreFocus();
+      }
+    };
+
+    const onPointerDown = (e: MouseEvent | TouchEvent) => {
+      const target = e.target as Node | null;
+      if (!target) return;
+      if (
+        drawerRef.current?.contains(target) ||
+        headerRef.current?.contains(target)
+      ) {
+        return;
+      }
+      closeAndRestoreFocus();
+    };
+
+    const desktopQuery = window.matchMedia('(min-width: 1121px)');
+    const onDesktopChange = (e: MediaQueryListEvent) => {
+      if (e.matches) {
+        setMobileOpen(false);
+      }
+    };
+
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('touchstart', onPointerDown);
+    desktopQuery.addEventListener('change', onDesktopChange);
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('touchstart', onPointerDown);
+      desktopQuery.removeEventListener('change', onDesktopChange);
+    };
+  }, [mobileOpen]);
 
   const isDark = theme === 'dark';
   const currentPath = normalizePath(location.pathname);
@@ -38,7 +86,7 @@ export function Navbar({ theme, onToggleTheme }: NavbarProps) {
 
   return (
     <>
-      <header className="navbar">
+      <header ref={headerRef} className="navbar">
         <div className="container navbar-inner">
           <Link
             to="/"
@@ -95,6 +143,7 @@ export function Navbar({ theme, onToggleTheme }: NavbarProps) {
             </a>
 
             <button
+              ref={toggleButtonRef}
               type="button"
               className="btn btn-secondary btn-icon nav-mobile-toggle"
               onClick={() => setMobileOpen((open) => !open)}
@@ -110,6 +159,7 @@ export function Navbar({ theme, onToggleTheme }: NavbarProps) {
 
       {mobileOpen && (
         <nav
+          ref={drawerRef}
           id="mobile-nav-drawer"
           className="mobile-drawer"
           aria-label="mobile navigation"

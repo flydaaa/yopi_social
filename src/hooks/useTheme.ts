@@ -3,6 +3,17 @@ import { useCallback, useEffect, useState } from 'react';
 export type Theme = 'light' | 'dark';
 
 const STORAGE_KEY = 'yopi-theme';
+const THEME_COLORS: Record<Theme, string> = {
+  light: '#F2B649',
+  dark: '#18120E',
+};
+
+function updateThemeColorMeta(theme: Theme) {
+  const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+  if (meta) {
+    meta.content = THEME_COLORS[theme];
+  }
+}
 
 function getInitialTheme(): Theme {
   if (typeof window === 'undefined') return 'light';
@@ -20,6 +31,7 @@ function applyThemeWithoutFlash(next: Theme) {
   const root = document.documentElement;
   root.classList.add('theme-switching');
   root.setAttribute('data-theme', next);
+  updateThemeColorMeta(next);
   // Force reflow so all color & background tokens paint on the exact same frame
   void root.offsetHeight;
   window.requestAnimationFrame(() => {
@@ -32,6 +44,7 @@ export function useTheme() {
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
+    updateThemeColorMeta(theme);
     try {
       window.localStorage.setItem(STORAGE_KEY, theme);
     } catch {

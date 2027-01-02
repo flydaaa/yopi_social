@@ -139,6 +139,11 @@ export interface WebhooksConfig {
   format: WebhookFormat;
 }
 
+export interface ApplicationFormStatus {
+  open: boolean;
+  closedMessage: string;
+}
+
 export interface SantaConfig {
   /** letters to santa close at this moment. update it each year to reopen. */
   closesAt: string;
@@ -191,6 +196,10 @@ export interface SiteConfig {
   memberPerks: MemberPerk[];
   galleryItems: GalleryItem[];
   webhooks: WebhooksConfig;
+  applications: {
+    mod: ApplicationFormStatus;
+    appeal: ApplicationFormStatus;
+  };
   santa: SantaConfig;
   nun: NunConfig;
   rules: ServerRule[];
@@ -294,6 +303,17 @@ export const siteConfig: SiteConfig = {
     modApplicationUrl: FORMS_ENDPOINT,
     banAppealUrl: FORMS_ENDPOINT,
     format: 'custom-bot',
+  },
+
+  applications: {
+    mod: {
+      open: true,
+      closedMessage: 'mod applications are closed right now. check back soon.',
+    },
+    appeal: {
+      open: true,
+      closedMessage: 'ban appeals are paused right now. check back soon.',
+    },
   },
 
   santa: {
